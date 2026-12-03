@@ -1,0 +1,148 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "TBShipData.generated.h"
+
+class UCurveFloat;
+
+/**
+ * All per-class ship tuning (Phase 1 spec, section 6). One asset per ship class: DA_Ship_Sloop, DA_Ship_Target.
+ *
+ * Units: distances/offsets in cm (UE units), speeds in m/s, angles in degrees, times in seconds.
+ * Mass, SailArea, Drag and the flood values are tuning units, not real-world quantities:
+ *   DriveForce = SailLevel x SailArea x WindStrength x Efficiency(WindAngle)
+ *   dSpeed/dt  = (DriveForce - Drag x Speed^2) / Mass
+ * so top speed on a beam reach at full sail = sqrt(SailArea x WindStrength / Drag).
+ */
+UCLASS(BlueprintType)
+class TIDEBOUND_API UTBShipData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// ---------- Sailing ----------
+
+	/** Inertia: higher = slower to speed up and slow down. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "1"))
+	float Mass = 100.f;
+
+	/** Drive force per unit of sail level, wind strength and efficiency. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
+	float SailArea = 100.f;
+
+	/** Hard speed cap; also normalizes TurnBySpeedCurve and heel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float MaxSpeed = 12.f;
+
+	/** Quadratic water drag coefficient. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
+	float Drag = 0.6f;
+
+	/** Fraction of sideways velocity removed per second (ships carve, not slide). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
+	float KeelGrip = 6.f;
+
+	/** Efficiency (0..1) vs wind angle in degrees (0 = into the wind, 180 = dead downwind). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing")
+	TObjectPtr<UCurveFloat> SailEfficiencyCurve;
+
+	/** Time to move between sail levels. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0", Units = "Seconds"))
+	float SailChangeTime = 1.5f;
+
+	// ---------- Steering ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0", Units = "DegreesPerSecond"))
+	float MaxTurnRate = 14.f;
+
+	/** Turn-rate multiplier vs ForwardSpeed / MaxSpeed (spec keys 0->0.1, 0.5->1.0, 1.0->0.8). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering")
+	TObjectPtr<UCurveFloat> TurnBySpeedCurve;
+
+	/** How fast the rudder follows input (rudder units per second). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0"))
+	float RudderSpeed = 1.5f;
+
+	/** Roll at full rudder and top speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0", Units = "Degrees"))
+	float HeelPerTurn = 8.f;
+
+	// ---------- Buoyancy ----------
+
+	/** Added to the mean wave height; negative = sits lower. Hull pivot is at the design waterline. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (Units = "Centimeters"))
+	float DraftOffset = 0.f;
+
+	/** Local-space wave sample points. Order: bow, stern, port, starboard (extra points allowed). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy")
+	TArray<FVector> SamplePoints = {
+		FVector(550.f, 0.f, 0.f),   // bow
+		FVector(-550.f, 0.f, 0.f),  // stern
+		FVector(0.f, -180.f, 0.f),  // port
+		FVector(0.f, 180.f, 0.f)    // starboard
+	};
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
+	float HeightInterpSpeed = 3.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
+	float TiltInterpSpeed = 2.5f;
+
+	// ---------- Broadsides ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))
+	int32 GunsPerSide = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float MuzzleSpeed = 90.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0", Units = "Seconds"))
+	float ReloadTime = 8.f;
+
+	/** Delay between guns in one broadside. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0", Units = "Seconds"))
+	float FireStagger = 0.12f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0", Units = "Degrees"))
+	float SpreadDeg = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (Units = "Degrees"))
+	float MinElevation = -5.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (Units = "Degrees"))
+	float MaxElevation = 15.f;
+
+	/** Hull HP removed per cannonball hit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))
+	float CannonDamage = 25.f;
+
+	// ---------- Hull ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "1"))
+	float MaxHullHP = 400.f;
+
+	/** Hits within this height above the waterline (or below it) open a leak. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Centimeters"))
+	float LeakHeight = 100.f;
+
+	/** Water per second added by one leak. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0"))
+	float LeakRate = 0.5f;
+
+	/** Water needed to reach Flooding = 1 (sinking). One leak alone sinks the ship in FloodCapacity / LeakRate seconds. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0.01"))
+	float FloodCapacity = 60.f;
+
+	/** Extra draft at Flooding = 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MaxFloodSink = 150.f;
+
+	/** List toward the leakier side at Flooding = 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Degrees"))
+	float MaxListDeg = 12.f;
+
+	/** Time to repair the worst leak. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Seconds"))
+	float RepairTime = 4.f;
+};
