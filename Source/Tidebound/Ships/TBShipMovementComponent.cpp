@@ -1,0 +1,186 @@
+#include "Ships/TBShipMovementComponent.h"
+#include "Ships/TBShip.h"
+#include "Ships/TBShipData.h"
+#include "Tidebound.h"
+
+namespace TBShipMovement
+{
+	constexpr float CmPerMeter = 100.f;
+}
+
+UTBShipMovementComponent::UTBShipMovementComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	bUpdateOnlyIfRendered = false;
+	bAutoActivate = true;
+}
+
+void UTBShipMovementComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!GetShipData())
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("%s: no UTBShipData set on the ship, movement disabled."), *GetNameSafe(GetOwner()));
+	}
+}
+
+const UTBShipData* UTBShipMovementComponent::GetShipData() const
+{
+	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
+	return Ship ? Ship->GetShipData() : nullptr;
+}
+
+bool UTBShipMovementComponent::HasMovementAuthority() const
+{
+	const AActor* Owner = GetOwner();
+	return Owner && Owner->HasAuthority();
+}
+
+float UTBShipMovementComponent::GetMaxSpeed() const
+{
+	const UTBShipData* Data = GetShipData();
+	return Data ? Data->MaxSpeed * TBShipMovement::CmPerMeter : 0.f;
+}
+
+void UTBShipMovementComponent::SetDriveForce(float NewDriveForce)
+{
+	if (HasMovementAuthority()) { DriveForce = NewDriveForce; }
+}
+
+void UTBShipMovementComponent::SetLeewayAccel(float NewLeewayAccel)
+{
+	if (HasMovementAuthority()) { LeewayAccel = NewLeewayAccel; }
+}
+
+void UTBShipMovementComponent::SetYawRate(float NewYawRateDeg)
+{
+	if (HasMovementAuthority()) { YawRateDeg = NewYawRateDeg; }
+}
+
+void UTBShipMovementComponent::SetExtraRoll(float NewExtraRollDeg)
+{
+	if (HasMovementAuthority()) { ExtraRollDeg = NewExtraRollDeg; }
+}
+
+float UTBShipMovementComponent::SampleWaterHeight(const FVector& WorldLocation) const
+{
+	// T9 replaces this with the Water plugin surface query when bUseFlatWater is false.
+	return FlatWaterZ;
+}
+
+void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	const UTBShipData* Data = GetShipData();
+	if (!Data || !UpdatedComponent || ShouldSkipUpdate(DeltaTime) || !HasMovementAuthority() || DeltaTime <= 0.f)
+	{
+		return;
+	}
+
+	const FTransform Xform = UpdatedComponent->GetComponentTransform();
+	const FVector Location = Xform.GetLocation();
+	const float Yaw = UpdatedComponent->GetComponentRotation().Yaw;
+
+	// 1. Sample water. Flat water: every sample point reads the same height, so pitch/roll targets are 0.
+	float SumHeight = 0.f;
+	TArray<float, TInlineAllocator<8>> Heights;
+	const FRotator YawOnly(0.f, Yaw, 0.f);
+	for (const FVector& LocalPoint : Data->SamplePoints)
+	{
+		const FVector WorldPoint = Location + YawOnly.RotateVector(LocalPoint);
+		const float H = SampleWaterHeight(WorldPoint);
+		Heights.Add(H);
+		SumHeight += H;
+	}
+	const int32 NumSamples = Heights.Num();
+	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : SampleWaterHeight(Location);
+
+	float TargetPitch = 0.f;
+	float TargetRoll = 0.f;
+	if (NumSamples >= 4)
+	{
+		// Order: bow, stern, port, starboard.
+		const float BowStern = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[0].X - Data->SamplePoints[1].X));
+		const float Beam = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[3].Y - Data->SamplePoints[2].Y));
+		TargetPitch = FMath::RadiansToDegrees(FMath::Atan2(Heights[0] - Heights[1], BowStern));
+		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[3] - Heights[2], Beam));
+	}
+
+	// 2. Settle hull.
+	const float TargetZ = MeanHeight + Data->DraftOffset;
+	const float NewZ = FMath::FInterpTo(Location.Z, TargetZ, DeltaTime, Data->HeightInterpSpeed);
+	CurrentPitch = FMath::FInterpTo(CurrentPitch, TargetPitch, DeltaTime, Data->TiltInterpSpeed);
+	CurrentWaveRoll = FMath::FInterpTo(CurrentWaveRoll, TargetRoll, DeltaTime, Data->TiltInterpSpeed);
+
+	// 3. Sail + rudder.
+	const float Mass = FMath::Max(1.f, Data->Mass);
+	const float TotalDrive = DriveForce + DebugDriveForce;
+	ForwardSpeed += (TotalDrive - Data->Drag * ForwardSpeed * FMath::Abs(ForwardSpeed)) / Mass * DeltaTime;
+	ForwardSpeed = FMath::Clamp(ForwardSpeed, 0.f, Data->MaxSpeed); // no reversing under sail
+
+	SidewaysSpeed *= FMath::Max(0.f, 1.f - Data->KeelGrip * DeltaTime);
+	SidewaysSpeed += LeewayAccel * DeltaTime;
+
+	const float NewYaw = Yaw + (YawRateDeg + DebugYawRate) * DeltaTime;
+
+	// 4. Integrate and sweep.
+	const FRotator NewRotation(CurrentPitch, NewYaw, CurrentWaveRoll + ExtraRollDeg);
+	const FVector Forward = FRotator(0.f, NewYaw, 0.f).Vector();
+	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
+
+	FVector Delta = (Forward * ForwardSpeed + Right * SidewaysSpeed) * TBShipMovement::CmPerMeter * DeltaTime;
+	Delta.Z = NewZ - Location.Z;
+
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ true, Hit);
+	if (Hit.IsValidBlockingHit())
+	{
+		HandleBlockingHit(Hit, Forward, Right);
+		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, /*bHandleImpact*/ false);
+	}
+
+	Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed) * TBShipMovement::CmPerMeter;
+	UpdateComponentVelocity();
+
+	if (bLogMovement)
+	{
+		LogTimer += DeltaTime;
+		if (LogTimer >= 1.f)
+		{
+			LogTimer = 0.f;
+			const FVector L = UpdatedComponent->GetComponentLocation();
+			UE_LOG(LogTidebound, Log, TEXT("%s: fwd %.2f m/s side %.2f m/s yaw %.1f pos (%.1f, %.1f, %.1f) m"),
+				*GetNameSafe(GetOwner()), ForwardSpeed, SidewaysSpeed, NewYaw, L.X / 100.f, L.Y / 100.f, L.Z / 100.f);
+		}
+	}
+}
+
+void UTBShipMovementComponent::HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right)
+{
+	const FVector Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, 0.f).GetSafeNormal();
+	if (Normal.IsNearlyZero())
+	{
+		return;
+	}
+
+	FVector Vel2D = Forward * ForwardSpeed + Right * SidewaysSpeed; // m/s
+	const float IntoSurface = -FVector::DotProduct(Vel2D, Normal);
+	if (IntoSurface > 0.f)
+	{
+		// Remove the into-surface component and keep a small bounce.
+		Vel2D += Normal * IntoSurface * (1.f + CollisionRestitution);
+	}
+	ForwardSpeed = FMath::Max(0.f, FVector::DotProduct(Vel2D, Forward));
+	SidewaysSpeed = FVector::DotProduct(Vel2D, Right);
+
+	// Push the hull back off the surface so it does not grind along it.
+	FHitResult PushHit;
+	SafeMoveUpdatedComponent(Normal * CollisionPushBack, UpdatedComponent->GetComponentQuat(), true, PushHit);
+
+	const float ImpactSpeed = FMath::Max(0.f, IntoSurface);
+	UE_LOG(LogTidebound, Log, TEXT("%s hit %s at %.2f m/s"), *GetNameSafe(GetOwner()), *GetNameSafe(Hit.GetActor()), ImpactSpeed);
+	OnShipCollision.Broadcast(Hit, ImpactSpeed);
+}

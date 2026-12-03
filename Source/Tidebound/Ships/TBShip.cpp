@@ -1,6 +1,7 @@
 #include "Ships/TBShip.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
+#include "Ships/TBShipMovementComponent.h"
 
 ATBShip::ATBShip()
 {
@@ -10,6 +11,9 @@ ATBShip::ATBShip()
 	HullMesh->SetSimulatePhysics(false); // kinematic ships only - see CLAUDE.md
 	HullMesh->SetCollisionProfileName(UCollisionProfile::Pawn_ProfileName);
 	SetRootComponent(HullMesh);
+
+	ShipMovement = CreateDefaultSubobject<UTBShipMovementComponent>(TEXT("ShipMovement"));
+	ShipMovement->SetUpdatedComponent(HullMesh);
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 }
