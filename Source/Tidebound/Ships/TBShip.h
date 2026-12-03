@@ -1,0 +1,27 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "TBShip.generated.h"
+
+class UStaticMeshComponent;
+
+/**
+ * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
+ * Per-class variants are Blueprint children: BP_Ship_Sloop, BP_Ship_Target.
+ * Ships move kinematically (UTBShipMovementComponent, T4) - the hull never simulates physics.
+ */
+UCLASS()
+class TIDEBOUND_API ATBShip : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	ATBShip();
+
+	UStaticMeshComponent* GetHullMesh() const { return HullMesh; }
+
+protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UStaticMeshComponent> HullMesh;
+};
