@@ -6,11 +6,13 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
+#include "UI/TBShipHUDWidget.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
 {
 	bShowMouseCursor = false;
+	HUDWidgetClass = UTBShipHUDWidget::StaticClass();
 }
 
 void ATBShipPlayerController::BeginPlay()
@@ -30,6 +32,15 @@ void ATBShipPlayerController::BeginPlay()
 	}
 
 	SetInputMode(FInputModeGameOnly());
+
+	if (IsLocalController() && HUDWidgetClass)
+	{
+		HUDWidget = CreateWidget<UTBShipHUDWidget>(this, HUDWidgetClass);
+		if (HUDWidget)
+		{
+			HUDWidget->AddToViewport();
+		}
+	}
 }
 
 void ATBShipPlayerController::SetupInputComponent()

@@ -8,6 +8,7 @@ class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
 class ATBShip;
+class UTBShipHUDWidget;
 
 /**
  * Translates Enhanced Input into ship component commands (StepSail, SetRudder, look).
@@ -46,6 +47,13 @@ protected:
 	/** Multiplier for gamepad look (stick values are rates, not mouse deltas). Degrees per second at full deflection. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
 	float GamepadLookRate = 120.f;
+
+	/** HUD created for the local player on BeginPlay. BP_ShipPlayerController sets WBP_ShipHUD. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBShipHUDWidget> HUDWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
+	TObjectPtr<UTBShipHUDWidget> HUDWidget;
 
 private:
 	ATBShip* GetShip() const;
