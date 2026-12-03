@@ -1,0 +1,40 @@
+TIDEBOUND CONCEPT ART PROMPTS
+
+How to keep them consistent:
+1. Generate KF01 (master) first, retry until it feels right.
+2. For every other image, give KF01 as a style/reference image (image-to-image or IP-Adapter in ComfyUI).
+3. Keep the same model, seed family and aspect ratio (16:9) for all keyframes; sheets 06-07 can be 16:9 too.
+4. Save with the file names below.
+
+=== TB_KF01_master ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: a small weathered sloop sailing past a drifting island crowned with spiral-carved Tidewright ruins, golden hour, wide 16:9 shot
+
+=== TB_KF02_meridian_wall ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: the Meridian Wall, an endless ring of storm clouds and lightning on the horizon, a small colony fleet sailing toward it, high contrast storm light
+
+=== TB_KF03_wreckfall ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: a castaway camp built from ship wreckage on the beach of a slowly sinking island, lean-to, fire pit, salvaged crates, broken mast
+
+=== TB_KF04_tidewright_ruin ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: interior of a Tidewright ruin lit only by glowing tide-glass, smooth verdigris stone carved with concentric current spirals, shallow water on the floor
+
+=== TB_KF05_port_meridian ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: Port Meridian, a colonial harbor town with timber docks, warehouses, moored ships and a stone lighthouse, busy and warm
+
+=== TB_KF06_ship_lineup ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: ship design sheet, four ships in side profile on a plain background: sloop, brig, frigate, ship of the line, same scale
+
+=== TB_KF07_faction_flags ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: design sheet of four faction flags and sails: Gilded Charter gold and navy, Ironcrown Admiralty crimson and iron grey, Ashen Pilgrims ash white and ochre, Free Captains tar black and faded orange
+
+=== TB_KF08_drowned_choir ===
+Painterly stylized realism concept art for an Age-of-Sail fantasy game. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures, soft gradients, weathered sea-worn materials. Golden-hour warm key light with cool teal shadows and light sea haze. Palette: oak brown, brass, sailcloth cream, shallow teal sea, deep sea blue-green, verdigris stone, glowing tide-glass teal as the only magical light. No text, no logos, no modern objects.
+Subject: a whale graveyard of giant barnacled bones rising out of dark water lit violet from below, a lone ship in the distance, ominous; violet replaces the golden light here
+

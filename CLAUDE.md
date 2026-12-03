@@ -1,0 +1,51 @@
+# Tidebound — project guide for Claude Code
+
+Tidebound is an open-world Age-of-Sail survival MMO built in **Unreal Engine 5 (C++)** by a solo developer (Rod).
+Players sail, chart a drifting sea, survive, build ports and fight in real-time ship combat.
+
+## Current phase
+
+**Phase 1 — Sailing and broadsides.** Full spec: `docs/Phase1_Spec.md`. Work its task list in order.
+Do not start Phase 2 work (walkable decks, characters, crew, multiplayer) even if it seems easy.
+
+## Roadmap (for context only)
+
+0. Foundations — project, source control, art bible (done except project setup)
+1. **Sailing + broadsides** — gate: 10 minutes of sailing and shooting is fun ← current
+2. Walkable decks + boarding — gate: walk a moving ship and board another
+3. Wreckfall vertical slice — 30-minute prologue: survival, charting, anchoring, tier-1 camp
+4. Multiplayer test — 2–8 players, dedicated server, mutual-flag PvP
+5. MMO layers — economy, guild ports, sieges, seasons
+
+## Locked design decisions
+
+- Combat: real-time, hand-aimed broadsides (not stat-driven).
+- Players will walk ship decks and board in first/third person (Phase 2) → ships must be stable moving bases.
+- One large world shard; server-authoritative simulation (Phase 4).
+- **Ships move kinematically**, not with rigid-body physics. A custom movement component samples wave height and integrates speed/turn from sail and rudder. Do not switch to physics-simulated ships without asking Rod.
+
+## Code conventions
+
+- C++ module: `Tidebound`. Class prefix `TB` (`ATBShip`, `UTBSailComponent`).
+- Gameplay logic in C++; per-ship variants as Blueprint children (`BP_Ship_Sloop`) and data assets (`DA_Ship_Sloop`).
+- Every tuning number is a `UPROPERTY(EditAnywhere)` on a component or in `UTBShipData` — never hard-coded.
+- Input goes through **commands** on components (`SetSailLevel`, `SetRudder`, `FireSide`) so the AI and, later, network RPCs use the same path.
+- Only the authority writes ship state (`HasAuthority()` checks), even though Phase 1 is single-player.
+- Enhanced Input for all controls.
+- Content lives under `Content/Tidebound/` (`Ships`, `Environment`, `Core`, `UI`, `Art/Concept`). Asset prefixes: `BP_`, `SM_`, `M_`, `MI_`, `T_`, `DA_`, `IA_`, `IMC_`, `NS_`, `WBP_`.
+
+## How to work
+
+- Check the engine version in `Tidebound.uproject` (`EngineAssociation`) before using engine APIs.
+- **Never guess an engine API.** Look it up in the engine source or headers first — especially the Water plugin's surface/wave-height query, which differs between versions.
+- Build after every task. Fix all compile errors and warnings you introduced before moving on.
+- One git commit per task, with a clear message. Never commit `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`.
+- At each **Checkpoint** in the spec, stop and ask Rod to playtest. Don't continue until he says it feels right.
+- If the unreal-mcp tools are available, use them to create assets, place actors and set properties in the editor; otherwise list the editor steps for Rod.
+- Keep changes small and reversible. If a spec item turns out to be wrong or impossible, say so and propose an alternative instead of silently changing the design.
+
+## Art direction (short)
+
+Painterly stylized realism. Golden-hour warm light, teal water and shadows. Teal glow = Tidewright magic only; violet = the Drowned Choir.
+Concept keyframes: `Content/Tidebound/Art/Concept/` (`TB_KF06_ship_lineup.png` is the canonical ship design reference).
+Phase 1 uses greybox meshes only — no final art.
