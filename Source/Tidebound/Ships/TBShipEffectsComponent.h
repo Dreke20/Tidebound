@@ -1,0 +1,181 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "TBShipEffectsComponent.generated.h"
+
+class ATBShip;
+class UNiagaraSystem;
+class UNiagaraComponent;
+class USoundBase;
+class UAudioComponent;
+class UStaticMeshComponent;
+
+/**
+ * Cosmetic ship feedback, driven only by reading ship state (never writes it), so it runs the same on every machine:
+ * - Niagara bow wave and wake, scaled by speed through a float user parameter (IntensityParameter, 0..1),
+ * - a one-shot bow spray when the bow drops sharply into a wave,
+ * - sail visual: the sail mesh shortens with SailLevel, bellies out with Efficiency and flutters when luffing,
+ * - sounds: wind loop scaled by speed, random hull creaks (more often in a seaway), sail flap loop when luffing.
+ * Every asset is optional; missing ones are skipped.
+ */
+UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
+class TIDEBOUND_API UTBShipEffectsComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UTBShipEffectsComponent();
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	// ---- Water effects ----
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	TObjectPtr<UNiagaraSystem> BowWaveSystem;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	TObjectPtr<UNiagaraSystem> WakeSystem;
+
+	/** One-shot burst at the bow when it slams into a wave. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	TObjectPtr<UNiagaraSystem> SpraySystem;
+
+	/** Float user parameter (0..1) each system reads to scale itself. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	FName IntensityParameter = TEXT("Intensity");
+
+	/** Bow wave / spray position relative to the hull (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	FVector BowOffset = FVector(560.0, 0.0, 0.0);
+
+	/** Wake position relative to the hull (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water")
+	FVector SternOffset = FVector(-560.0, 0.0, 0.0);
+
+	/** Below this speed the bow wave and wake are switched off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float MinEffectSpeed = 0.5f;
+
+	/** Bow must drop at least this fast (deg/s of pitch) to throw spray. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water", meta = (ClampMin = "0"))
+	float SprayPitchRate = 5.f;
+
+	/** Spray also needs this fraction of top speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water", meta = (ClampMin = "0", ClampMax = "1"))
+	float SprayMinSpeedFraction = 0.25f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Water", meta = (ClampMin = "0", Units = "Seconds"))
+	float SprayCooldown = 1.2f;
+
+	// ---- Sail visual ----
+
+	/** Name of the sail mesh component on the ship Blueprint. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail")
+	FName SailComponentName = TEXT("SailMesh");
+
+	/** Sail height scale when furled (the sail shrinks down onto the boom). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float FurledHeightScale = 0.12f;
+
+	/** Sail thickness multiplier at full Efficiency (the "belly"); 1 = flat. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "1"))
+	float FullBellyScale = 15.f;
+
+	/** Below this Efficiency with sail up, the sail luffs (flutters and flaps). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0", ClampMax = "1"))
+	float LuffEfficiency = 0.1f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0", Units = "Degrees"))
+	float LuffFlutterDeg = 4.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0"))
+	float LuffFlutterHz = 5.f;
+
+	/** How fast the sail shape follows its target (1/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0"))
+	float SailShapeInterpSpeed = 4.f;
+
+	// ---- Sound ----
+
+	/** Looping wind/rush sound (mark the sound wave as looping). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound")
+	TObjectPtr<USoundBase> WindLoopSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0"))
+	float WindMinVolume = 0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0"))
+	float WindMaxVolume = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1"))
+	float WindMinPitch = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1"))
+	float WindMaxPitch = 1.25f;
+
+	/** One-shot hull creak, played at random intervals. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound")
+	TObjectPtr<USoundBase> CreakSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float CreakIntervalMin = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float CreakIntervalMax = 7.f;
+
+	/** Roll/pitch motion (deg/s) at which creaks come twice as often. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1"))
+	float CreakMotionRef = 6.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0"))
+	float CreakVolume = 0.7f;
+
+	/** Looping canvas flap while luffing (mark the sound wave as looping). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound")
+	TObjectPtr<USoundBase> SailFlapSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0", Units = "Seconds"))
+	float SailFlapFadeTime = 0.4f;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	ATBShip* GetShip() const;
+	void UpdateWater(const ATBShip& Ship, float SpeedFraction, float PitchRate, float DeltaTime);
+	void UpdateSail(const ATBShip& Ship, float DeltaTime);
+	void UpdateSound(float SpeedFraction, float MotionRate, bool bLuffing, float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> BowWaveComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> WakeComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> WindComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> FlapComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> SailComponent;
+
+	FVector SailBaseLocation = FVector::ZeroVector;
+	FVector SailBaseScale = FVector::OneVector;
+	FRotator SailBaseRotation = FRotator::ZeroRotator;
+	float SailBaseHeight = 0.f; // cm, full-height sail
+	float SailHeightScale = 1.f;
+	float SailBelly = 0.f;
+	float LuffAlpha = 0.f;
+	float LuffPhase = 0.f;
+
+	float LastPitch = 0.f;
+	float LastRoll = 0.f;
+	bool bHasLastAttitude = false;
+	float SprayTimer = 0.f;
+	float CreakTimer = 0.f;
+	bool bFlapPlaying = false;
+};

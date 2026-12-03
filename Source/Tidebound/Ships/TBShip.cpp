@@ -4,6 +4,7 @@
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBRudderComponent.h"
+#include "Ships/TBShipEffectsComponent.h"
 #include "Ships/TBShipData.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Controller.h"
@@ -24,6 +25,7 @@ ATBShip::ATBShip()
 
 	Sails = CreateDefaultSubobject<UTBSailComponent>(TEXT("Sails"));
 	Rudder = CreateDefaultSubobject<UTBRudderComponent>(TEXT("Rudder"));
+	Effects = CreateDefaultSubobject<UTBShipEffectsComponent>(TEXT("Effects"));
 
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);

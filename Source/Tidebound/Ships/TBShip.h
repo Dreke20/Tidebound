@@ -11,6 +11,7 @@ class UTBShipData;
 class UTBShipMovementComponent;
 class UTBSailComponent;
 class UTBRudderComponent;
+class UTBShipEffectsComponent;
 
 /**
  * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
@@ -41,6 +42,7 @@ public:
 	UTBShipMovementComponent* GetShipMovement() const { return ShipMovement; }
 	UTBSailComponent* GetSails() const { return Sails; }
 	UTBRudderComponent* GetRudder() const { return Rudder; }
+	UTBShipEffectsComponent* GetEffects() const { return Effects; }
 
 protected:
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
@@ -101,6 +103,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBRudderComponent> Rudder;
+
+	/** Cosmetic wake, spray, sail shape and sounds (T10). Assets set in the ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBShipEffectsComponent> Effects;
 
 private:
 	void UpdateChaseCamera(float DeltaSeconds);

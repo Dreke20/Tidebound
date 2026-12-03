@@ -1,0 +1,237 @@
+#include "Ships/TBShipEffectsComponent.h"
+#include "Ships/TBShip.h"
+#include "Ships/TBShipData.h"
+#include "Ships/TBSailComponent.h"
+#include "Ships/TBShipMovementComponent.h"
+#include "Components/AudioComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+// UE 5.8's own Niagara/particle headers trip C4996 (GetAssetRegistryTags overrides); not our code.
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
+#include "Tidebound.h"
+
+UTBShipEffectsComponent::UTBShipEffectsComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics; // after the ship has moved this frame
+}
+
+ATBShip* UTBShipEffectsComponent::GetShip() const
+{
+	return Cast<ATBShip>(GetOwner());
+}
+
+void UTBShipEffectsComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	ATBShip* Ship = GetShip();
+	USceneComponent* Hull = Ship ? Ship->GetRootComponent() : nullptr;
+	if (!Hull)
+	{
+		return;
+	}
+
+	if (BowWaveSystem)
+	{
+		BowWaveComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(BowWaveSystem, Hull, NAME_None, BowOffset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ false, /*bAutoActivate*/ false);
+	}
+	if (WakeSystem)
+	{
+		WakeComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(WakeSystem, Hull, NAME_None, SternOffset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false, false);
+	}
+	if (WindLoopSound)
+	{
+		WindComponent = UGameplayStatics::SpawnSoundAttached(WindLoopSound, Hull, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+			/*bStopWhenAttachedToDestroyed*/ true, WindMinVolume, WindMinPitch, 0.f, nullptr, nullptr, /*bAutoDestroy*/ false);
+	}
+	if (SailFlapSound)
+	{
+		FlapComponent = UGameplayStatics::SpawnSoundAttached(SailFlapSound, Hull, NAME_None, FVector(0.0, 0.0, 600.0), FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+			true, 1.f, 1.f, 0.f, nullptr, nullptr, false);
+		if (FlapComponent)
+		{
+			FlapComponent->Stop();
+		}
+	}
+
+	// Find the sail mesh added in the Blueprint and remember its rest shape.
+	TArray<UStaticMeshComponent*> Meshes;
+	Ship->GetComponents(Meshes);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh && Mesh->GetFName() == SailComponentName)
+		{
+			SailComponent = Mesh;
+			break;
+		}
+	}
+	if (SailComponent && SailComponent->GetStaticMesh())
+	{
+		SailBaseLocation = SailComponent->GetRelativeLocation();
+		SailBaseRotation = SailComponent->GetRelativeRotation();
+		SailBaseScale = SailComponent->GetRelativeScale3D();
+		SailBaseHeight = SailComponent->GetStaticMesh()->GetBounds().BoxExtent.Z * 2.f * SailBaseScale.Z;
+	}
+	else if (!SailComponentName.IsNone())
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("%s: no static mesh component named '%s' for the sail visual."), *GetNameSafe(Ship), *SailComponentName.ToString());
+	}
+
+	CreakTimer = FMath::FRandRange(CreakIntervalMin, CreakIntervalMax);
+}
+
+void UTBShipEffectsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	for (UNiagaraComponent* Fx : { BowWaveComponent.Get(), WakeComponent.Get() })
+	{
+		if (Fx) { Fx->DestroyComponent(); }
+	}
+	for (UAudioComponent* Audio : { WindComponent.Get(), FlapComponent.Get() })
+	{
+		if (Audio) { Audio->DestroyComponent(); }
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UTBShipEffectsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	const ATBShip* Ship = GetShip();
+	const UTBShipData* Data = Ship ? Ship->GetShipData() : nullptr;
+	if (!Ship || !Data || DeltaTime <= 0.f)
+	{
+		return;
+	}
+
+	const float Speed = Ship->GetShipMovement() ? Ship->GetShipMovement()->GetForwardSpeed() : 0.f;
+	const float SpeedFraction = Data->MaxSpeed > 0.f ? FMath::Clamp(Speed / Data->MaxSpeed, 0.f, 1.f) : 0.f;
+
+	// Attitude rates (deg/s) from the hull's actual motion.
+	const FRotator Attitude = Ship->GetActorRotation();
+	float PitchRate = 0.f;
+	float RollRate = 0.f;
+	if (bHasLastAttitude)
+	{
+		PitchRate = FMath::FindDeltaAngleDegrees(LastPitch, Attitude.Pitch) / DeltaTime;
+		RollRate = FMath::FindDeltaAngleDegrees(LastRoll, Attitude.Roll) / DeltaTime;
+	}
+	LastPitch = Attitude.Pitch;
+	LastRoll = Attitude.Roll;
+	bHasLastAttitude = true;
+
+	const UTBSailComponent* Sails = Ship->GetSails();
+	const bool bLuffingNow = Sails && Sails->GetSailLevel() > 0.1f && Sails->GetEfficiency() < LuffEfficiency;
+
+	UpdateWater(*Ship, SpeedFraction, PitchRate, DeltaTime);
+	UpdateSail(*Ship, DeltaTime);
+	UpdateSound(SpeedFraction, FMath::Abs(PitchRate) + FMath::Abs(RollRate), bLuffingNow, DeltaTime);
+}
+
+void UTBShipEffectsComponent::UpdateWater(const ATBShip& Ship, float SpeedFraction, float PitchRate, float DeltaTime)
+{
+	const float Speed = Ship.GetShipMovement() ? Ship.GetShipMovement()->GetForwardSpeed() : 0.f;
+	const bool bMoving = Speed >= MinEffectSpeed;
+
+	for (UNiagaraComponent* Fx : { BowWaveComponent.Get(), WakeComponent.Get() })
+	{
+		if (!Fx)
+		{
+			continue;
+		}
+		Fx->SetVariableFloat(IntensityParameter, SpeedFraction);
+		if (bMoving && !Fx->IsActive())
+		{
+			Fx->Activate();
+		}
+		else if (!bMoving && Fx->IsActive())
+		{
+			Fx->Deactivate(); // lets live particles finish
+		}
+	}
+
+	SprayTimer = FMath::Max(0.f, SprayTimer - DeltaTime);
+	if (SpraySystem && SprayTimer <= 0.f && SpeedFraction >= SprayMinSpeedFraction && PitchRate <= -SprayPitchRate)
+	{
+		const float Intensity = FMath::Clamp(0.5f * SpeedFraction + 0.5f * (-PitchRate / (2.f * SprayPitchRate)), 0.f, 1.f);
+		if (UNiagaraComponent* Spray = UNiagaraFunctionLibrary::SpawnSystemAttached(SpraySystem, Ship.GetRootComponent(), NAME_None, BowOffset, FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ false))
+		{
+			Spray->SetVariableFloat(IntensityParameter, Intensity);
+			Spray->Activate();
+		}
+		SprayTimer = SprayCooldown;
+	}
+}
+
+void UTBShipEffectsComponent::UpdateSail(const ATBShip& Ship, float DeltaTime)
+{
+	const UTBSailComponent* Sails = Ship.GetSails();
+	if (!SailComponent || !Sails || SailBaseHeight <= 0.f)
+	{
+		return;
+	}
+
+	const float Level = FMath::Clamp(Sails->GetSailLevel(), 0.f, 1.f);
+	const bool bLuffingNow = Level > 0.1f && Sails->GetEfficiency() < LuffEfficiency;
+
+	const float TargetHeight = FMath::Lerp(FurledHeightScale, 1.f, Level);
+	const float TargetBelly = bLuffingNow ? 0.f : FMath::Clamp(Sails->GetEfficiency(), 0.f, 1.f) * Level;
+	SailHeightScale = FMath::FInterpTo(SailHeightScale, TargetHeight, DeltaTime, SailShapeInterpSpeed);
+	SailBelly = FMath::FInterpTo(SailBelly, TargetBelly, DeltaTime, SailShapeInterpSpeed);
+	LuffAlpha = FMath::FInterpTo(LuffAlpha, bLuffingNow ? 1.f : 0.f, DeltaTime, SailShapeInterpSpeed);
+	LuffPhase = FMath::Fmod(LuffPhase + DeltaTime * LuffFlutterHz * UE_TWO_PI, UE_TWO_PI);
+
+	// Keep the foot of the sail on the boom while its height shrinks.
+	FVector Scale = SailBaseScale;
+	Scale.Z *= SailHeightScale;
+	Scale.Y *= FMath::Lerp(1.f, FullBellyScale, SailBelly);
+	FVector Location = SailBaseLocation;
+	Location.Z -= 0.5f * SailBaseHeight * (1.f - SailHeightScale);
+
+	FRotator Rotation = SailBaseRotation;
+	Rotation.Yaw += FMath::Sin(LuffPhase) * LuffFlutterDeg * LuffAlpha;
+
+	SailComponent->SetRelativeLocationAndRotation(Location, Rotation);
+	SailComponent->SetRelativeScale3D(Scale);
+}
+
+void UTBShipEffectsComponent::UpdateSound(float SpeedFraction, float MotionRate, bool bLuffingNow, float DeltaTime)
+{
+	if (WindComponent)
+	{
+		WindComponent->SetVolumeMultiplier(FMath::Lerp(WindMinVolume, WindMaxVolume, SpeedFraction));
+		WindComponent->SetPitchMultiplier(FMath::Lerp(WindMinPitch, WindMaxPitch, SpeedFraction));
+	}
+
+	if (FlapComponent)
+	{
+		if (bLuffingNow && !bFlapPlaying)
+		{
+			FlapComponent->FadeIn(SailFlapFadeTime);
+			bFlapPlaying = true;
+		}
+		else if (!bLuffingNow && bFlapPlaying)
+		{
+			FlapComponent->FadeOut(SailFlapFadeTime, 0.f);
+			bFlapPlaying = false;
+		}
+	}
+
+	if (CreakSound)
+	{
+		CreakTimer -= DeltaTime * (1.f + MotionRate / CreakMotionRef);
+		if (CreakTimer <= 0.f)
+		{
+			const AActor* Owner = GetOwner();
+			UGameplayStatics::PlaySoundAtLocation(this, CreakSound, Owner->GetActorLocation(), FRotator::ZeroRotator,
+				CreakVolume * FMath::FRandRange(0.7f, 1.f), FMath::FRandRange(0.85f, 1.15f), 0.f, nullptr, nullptr, Owner);
+			CreakTimer = FMath::FRandRange(CreakIntervalMin, CreakIntervalMax);
+		}
+	}
+}
