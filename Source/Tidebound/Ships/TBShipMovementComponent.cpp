@@ -59,9 +59,14 @@ void UTBShipMovementComponent::SetYawRate(float NewYawRateDeg)
 	if (HasMovementAuthority()) { YawRateDeg = NewYawRateDeg; }
 }
 
-void UTBShipMovementComponent::SetExtraRoll(float NewExtraRollDeg)
+void UTBShipMovementComponent::SetHeelRoll(float NewHeelRollDeg)
 {
-	if (HasMovementAuthority()) { ExtraRollDeg = NewExtraRollDeg; }
+	if (HasMovementAuthority()) { HeelRollDeg = NewHeelRollDeg; }
+}
+
+void UTBShipMovementComponent::SetListRoll(float NewListRollDeg)
+{
+	if (HasMovementAuthority()) { ListRollDeg = NewListRollDeg; }
 }
 
 float UTBShipMovementComponent::SampleWaterHeight(const FVector& WorldLocation) const
@@ -127,7 +132,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const float NewYaw = Yaw + (YawRateDeg + DebugYawRate) * DeltaTime;
 
 	// 4. Integrate and sweep.
-	const FRotator NewRotation(CurrentPitch, NewYaw, CurrentWaveRoll + ExtraRollDeg);
+	const FRotator NewRotation(CurrentPitch, NewYaw, CurrentWaveRoll + HeelRollDeg + ListRollDeg);
 	const FVector Forward = FRotator(0.f, NewYaw, 0.f).Vector();
 	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
 
@@ -152,8 +157,8 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		{
 			LogTimer = 0.f;
 			const FVector L = UpdatedComponent->GetComponentLocation();
-			UE_LOG(LogTidebound, Log, TEXT("%s: fwd %.2f m/s side %.2f m/s yaw %.1f pos (%.1f, %.1f, %.1f) m"),
-				*GetNameSafe(GetOwner()), ForwardSpeed, SidewaysSpeed, NewYaw, L.X / 100.f, L.Y / 100.f, L.Z / 100.f);
+			UE_LOG(LogTidebound, Log, TEXT("%s: fwd %.2f m/s side %.2f m/s yaw %.1f roll %.1f pos (%.1f, %.1f, %.1f) m"),
+				*GetNameSafe(GetOwner()), ForwardSpeed, SidewaysSpeed, NewYaw, NewRotation.Roll, L.X / 100.f, L.Y / 100.f, L.Z / 100.f);
 		}
 	}
 }

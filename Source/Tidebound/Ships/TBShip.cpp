@@ -3,6 +3,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBSailComponent.h"
+#include "Ships/TBRudderComponent.h"
 
 ATBShip::ATBShip()
 {
@@ -17,6 +18,7 @@ ATBShip::ATBShip()
 	ShipMovement->SetUpdatedComponent(HullMesh);
 
 	Sails = CreateDefaultSubobject<UTBSailComponent>(TEXT("Sails"));
+	Rudder = CreateDefaultSubobject<UTBRudderComponent>(TEXT("Rudder"));
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 }

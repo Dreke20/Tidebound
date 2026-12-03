@@ -43,9 +43,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
 	void SetYawRate(float NewYawRateDeg);
 
-	/** Roll added on top of the wave roll, degrees, + = heel to starboard (heel T6, list T13). */
+	/** Heel from turning (UTBRudderComponent), degrees, + = roll to starboard. Added on top of the wave roll. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
-	void SetExtraRoll(float NewExtraRollDeg);
+	void SetHeelRoll(float NewHeelRollDeg);
+
+	/** List from flooding (UTBHullComponent, T13), degrees, + = roll to starboard. Added on top of the wave roll. */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void SetListRoll(float NewListRollDeg);
+
+	/** Current heel + list, degrees. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	float GetExtraRoll() const { return HeelRollDeg + ListRollDeg; }
 
 	// ---- State ----
 
@@ -106,7 +114,8 @@ private:
 	float DriveForce = 0.f;
 	float LeewayAccel = 0.f;
 	float YawRateDeg = 0.f;
-	float ExtraRollDeg = 0.f;
+	float HeelRollDeg = 0.f;
+	float ListRollDeg = 0.f;
 
 	float CurrentPitch = 0.f;
 	float CurrentWaveRoll = 0.f;
