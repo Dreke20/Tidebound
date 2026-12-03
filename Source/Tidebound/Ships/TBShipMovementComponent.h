@@ -5,12 +5,13 @@
 #include "TBShipMovementComponent.generated.h"
 
 class UTBShipData;
+class UWaterBodyComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FTBShipCollisionSignature, const FHitResult&, Hit, float, ImpactSpeed);
 
 /**
  * Kinematic ship movement. Never simulates physics: each tick it
- *   1. samples the water (flat water until T9),
+ *   1. samples the water surface at UTBShipData::SamplePoints (Water plugin waves, or a flat plane),
  *   2. settles the hull (height / pitch / roll interpolate toward the water),
  *   3. applies drive (sail), leeway and yaw rate (rudder) supplied by other components,
  *   4. integrates and sweeps the hull to the new transform.
@@ -69,12 +70,17 @@ public:
 
 	// ---- Settings ----
 
-	/** Ignore the Water plugin and treat the sea as a flat plane at FlatWaterZ. On until T9 adds wave sampling. */
+	/** Ignore the Water plugin and treat the sea as a flat plane at FlatWaterZ (testing). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Water")
-	bool bUseFlatWater = true;
+	bool bUseFlatWater = false;
 
+	/** Sea level used with bUseFlatWater, and as the fallback when no water body is found. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Water", meta = (Units = "Centimeters"))
 	float FlatWaterZ = 0.f;
+
+	/** Use the Water plugin's cheaper "simple waves" evaluation (fewer wave components). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Water")
+	bool bUseSimpleWaves = false;
 
 	/** How far the hull is pushed back off a surface it hits. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "Centimeters"))
@@ -103,8 +109,14 @@ private:
 	const UTBShipData* GetShipData() const;
 	bool HasMovementAuthority() const;
 
-	/** Water surface height at a world XY. Flat water until T9. */
+	/** Water surface height (cm) at a world XY, including waves. FlatWaterZ when flat or no water body. */
 	float SampleWaterHeight(const FVector& WorldLocation) const;
+
+	/** Finds the ocean (or the first water body) in the world and caches it. */
+	void FindWaterBody();
+
+	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
+	float WaterSearchTimer = 0.f;
 
 	void HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right);
 
@@ -121,4 +133,6 @@ private:
 	float CurrentWaveRoll = 0.f;
 
 	float LogTimer = 0.f;
+	double SampleTimeAccum = 0.0; // seconds spent sampling waves since the last log line (bLogMovement)
+	int32 SampleTickCount = 0;
 };

@@ -2,6 +2,9 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Tidebound.h"
+#include "EngineUtils.h"
+#include "WaterBodyActor.h"
+#include "WaterBodyComponent.h"
 
 namespace TBShipMovement
 {
@@ -23,6 +26,42 @@ void UTBShipMovementComponent::BeginPlay()
 	if (!GetShipData())
 	{
 		UE_LOG(LogTidebound, Warning, TEXT("%s: no UTBShipData set on the ship, movement disabled."), *GetNameSafe(GetOwner()));
+	}
+
+	if (!bUseFlatWater)
+	{
+		FindWaterBody();
+		if (!WaterBody.IsValid())
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("%s: no water body found, using flat water at Z=%.0f."), *GetNameSafe(GetOwner()), FlatWaterZ);
+		}
+	}
+}
+
+void UTBShipMovementComponent::FindWaterBody()
+{
+	WaterBody.Reset();
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	for (TActorIterator<AWaterBody> It(World); It; ++It)
+	{
+		UWaterBodyComponent* Component = It->GetWaterBodyComponent();
+		if (!Component)
+		{
+			continue;
+		}
+		if (It->GetWaterBodyType() == EWaterBodyType::Ocean)
+		{
+			WaterBody = Component;
+			return;
+		}
+		if (!WaterBody.IsValid())
+		{
+			WaterBody = Component; // keep searching for an ocean
+		}
 	}
 }
 
@@ -71,8 +110,26 @@ void UTBShipMovementComponent::SetListRoll(float NewListRollDeg)
 
 float UTBShipMovementComponent::SampleWaterHeight(const FVector& WorldLocation) const
 {
-	// T9 replaces this with the Water plugin surface query when bUseFlatWater is false.
-	return FlatWaterZ;
+	const UWaterBodyComponent* Body = WaterBody.Get();
+	if (bUseFlatWater || !Body)
+	{
+		return FlatWaterZ;
+	}
+
+	EWaterBodyQueryFlags Flags = EWaterBodyQueryFlags::ComputeLocation | EWaterBodyQueryFlags::IncludeWaves;
+	if (bUseSimpleWaves)
+	{
+		Flags |= EWaterBodyQueryFlags::SimpleWaves;
+	}
+
+	const TValueOrError<FWaterBodyQueryResult, EWaterBodyQueryError> Result = Body->TryQueryWaterInfoClosestToWorldLocation(WorldLocation, Flags);
+	if (!Result.HasValue())
+	{
+		return FlatWaterZ;
+	}
+	const FWaterBodyQueryResult& Query = Result.GetValue();
+	// Inside an exclusion volume the wave data is invalid: use the calm water plane there.
+	return Query.IsInExclusionVolume() ? Query.GetWaterPlaneLocation().Z : Query.GetWaterSurfaceLocation().Z;
 }
 
 void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -85,11 +142,23 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		return;
 	}
 
+	// Water body can stream in after BeginPlay: retry the search once a second while missing.
+	if (!bUseFlatWater && !WaterBody.IsValid())
+	{
+		WaterSearchTimer -= DeltaTime;
+		if (WaterSearchTimer <= 0.f)
+		{
+			WaterSearchTimer = 1.f;
+			FindWaterBody();
+		}
+	}
+
 	const FTransform Xform = UpdatedComponent->GetComponentTransform();
 	const FVector Location = Xform.GetLocation();
 	const float Yaw = UpdatedComponent->GetComponentRotation().Yaw;
 
-	// 1. Sample water. Flat water: every sample point reads the same height, so pitch/roll targets are 0.
+	// 1. Sample water at each point (flat water: all equal, so pitch/roll targets are 0).
+	const double SampleStart = bLogMovement ? FPlatformTime::Seconds() : 0.0;
 	float SumHeight = 0.f;
 	TArray<float, TInlineAllocator<8>> Heights;
 	const FRotator YawOnly(0.f, Yaw, 0.f);
@@ -102,6 +171,11 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 	const int32 NumSamples = Heights.Num();
 	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : SampleWaterHeight(Location);
+	if (bLogMovement)
+	{
+		SampleTimeAccum += FPlatformTime::Seconds() - SampleStart;
+		++SampleTickCount;
+	}
 
 	float TargetPitch = 0.f;
 	float TargetRoll = 0.f;
@@ -111,7 +185,9 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		const float BowStern = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[0].X - Data->SamplePoints[1].X));
 		const float Beam = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[3].Y - Data->SamplePoints[2].Y));
 		TargetPitch = FMath::RadiansToDegrees(FMath::Atan2(Heights[0] - Heights[1], BowStern));
-		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[3] - Heights[2], Beam));
+		// UE roll is positive when the starboard (+Y) side goes down, so higher water to starboard
+		// means negative roll (spec 2.1 writes the slope as Starboard - Port; sign adapted to UE).
+		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[2] - Heights[3], Beam));
 	}
 
 	// 2. Settle hull.
@@ -157,8 +233,11 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		{
 			LogTimer = 0.f;
 			const FVector L = UpdatedComponent->GetComponentLocation();
-			UE_LOG(LogTidebound, Log, TEXT("%s: fwd %.2f m/s side %.2f m/s yaw %.1f roll %.1f pos (%.1f, %.1f, %.1f) m"),
-				*GetNameSafe(GetOwner()), ForwardSpeed, SidewaysSpeed, NewYaw, NewRotation.Roll, L.X / 100.f, L.Y / 100.f, L.Z / 100.f);
+			UE_LOG(LogTidebound, Log, TEXT("%s: fwd %.2f m/s side %.2f m/s yaw %.1f pitch %.1f roll %.1f pos (%.1f, %.1f, %.1f) m, wave sampling %.1f us/tick"),
+				*GetNameSafe(GetOwner()), ForwardSpeed, SidewaysSpeed, NewYaw, NewRotation.Pitch, NewRotation.Roll, L.X / 100.f, L.Y / 100.f, L.Z / 100.f,
+				SampleTickCount > 0 ? SampleTimeAccum / SampleTickCount * 1.0e6 : 0.0);
+			SampleTimeAccum = 0.0;
+			SampleTickCount = 0;
 		}
 	}
 }
