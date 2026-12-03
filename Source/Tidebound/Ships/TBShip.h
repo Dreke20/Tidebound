@@ -7,6 +7,7 @@
 class UStaticMeshComponent;
 class UTBShipData;
 class UTBShipMovementComponent;
+class UTBSailComponent;
 
 /**
  * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
@@ -24,6 +25,7 @@ public:
 	UStaticMeshComponent* GetHullMesh() const { return HullMesh; }
 	const UTBShipData* GetShipData() const { return ShipData; }
 	UTBShipMovementComponent* GetShipMovement() const { return ShipMovement; }
+	UTBSailComponent* GetSails() const { return Sails; }
 
 protected:
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
@@ -35,4 +37,7 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBShipMovementComponent> ShipMovement;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBSailComponent> Sails;
 };

@@ -1,10 +1,22 @@
 #include "World/TBWindManager.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
+#include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarTBShowWind(
+	TEXT("tb.ShowWind"),
+	0,
+	TEXT("1 = draw the wind (direction and strength) above the player's ship."),
+	ECVF_Cheat);
 
 ATBWindManager::ATBWindManager()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics; // wind is ready before ships read it
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SetRootComponent(SceneRoot);
@@ -22,17 +34,92 @@ ATBWindManager::ATBWindManager()
 		Sprite->SetupAttachment(SceneRoot);
 	}
 #endif
+
+	CurrentDirectionDeg = BaseDirectionDeg;
+	CurrentStrength = BaseStrength;
+}
+
+ATBWindManager* ATBWindManager::Find(const UObject* WorldContextObject)
+{
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<ATBWindManager> It(World); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+void ATBWindManager::BeginPlay()
+{
+	Super::BeginPlay();
+	UpdateWind(GetWorld()->GetTimeSeconds());
+}
+
+void ATBWindManager::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (HasAuthority())
+	{
+		UpdateWind(GetWorld()->GetTimeSeconds());
+	}
+
+	if (CVarTBShowWind.GetValueOnGameThread() != 0)
+	{
+		DrawDebugWind();
+	}
+}
+
+void ATBWindManager::UpdateWind(float TimeSeconds)
+{
+	if (bFreezeWind)
+	{
+		CurrentDirectionDeg = BaseDirectionDeg;
+		CurrentStrength = FMath::Clamp(BaseStrength, 0.f, 1.f);
+		return;
+	}
+
+	// PerlinNoise1D is smooth and roughly in [-1, 1]; scale up a little so the full range is reachable.
+	const float DriftNoise = FMath::Clamp(FMath::PerlinNoise1D(NoiseSeed + TimeSeconds / FMath::Max(1.f, DriftPeriod)) * 1.6f, -1.f, 1.f);
+	const float GustNoise = FMath::Clamp(FMath::PerlinNoise1D(NoiseSeed * 3.7f + TimeSeconds / FMath::Max(0.1f, GustPeriod)) * 1.6f, -1.f, 1.f);
+
+	CurrentDirectionDeg = BaseDirectionDeg + DriftRangeDeg * DriftNoise;
+	CurrentStrength = FMath::Clamp(BaseStrength * (1.f + GustAmount * GustNoise), 0.f, 1.f);
 }
 
 void ATBWindManager::GetWindAt(const FVector& Location, FVector& OutDirection, float& OutStrength) const
 {
-	OutDirection = FRotator(0.f, BaseDirectionDeg, 0.f).Vector();
-	OutStrength = FMath::Clamp(BaseStrength, 0.f, 1.f);
+	OutDirection = FRotator(0.f, CurrentDirectionDeg, 0.f).Vector();
+	OutStrength = CurrentStrength;
+}
+
+void ATBWindManager::DrawDebugWind() const
+{
+	const UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	const FVector Anchor = (Pawn ? Pawn->GetActorLocation() : GetActorLocation()) + FVector(0.f, 0.f, 1500.f);
+
+	FVector Dir;
+	float Strength;
+	GetWindAt(Anchor, Dir, Strength);
+
+	const float Length = 300.f + 1200.f * Strength;
+	const FVector Start = Anchor - Dir * Length * 0.5f;
+	const FVector End = Anchor + Dir * Length * 0.5f;
+	DrawDebugDirectionalArrow(World, Start, End, 250.f, FColor::Cyan, false, -1.f, 0, 12.f);
+	DrawDebugString(World, End + FVector(0.f, 0.f, 80.f), FString::Printf(TEXT("wind %.0f deg  %.2f"), CurrentDirectionDeg, Strength), nullptr, FColor::White, -1.f, true);
 }
 
 void ATBWindManager::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	CurrentDirectionDeg = BaseDirectionDeg;
+	CurrentStrength = FMath::Clamp(BaseStrength, 0.f, 1.f);
 	UpdateEditorArrow();
 }
 

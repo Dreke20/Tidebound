@@ -2,9 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Curves/CurveFloat.h"
 #include "TBShipData.generated.h"
-
-class UCurveFloat;
 
 /**
  * All per-class ship tuning (Phase 1 spec, section 6). One asset per ship class: DA_Ship_Sloop, DA_Ship_Target.
@@ -21,6 +20,22 @@ class TIDEBOUND_API UTBShipData : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 public:
+	UTBShipData();
+
+	/** Replace SailEfficiencyCurve with the fore-and-aft rig keys from the spec (sloop, schooner). */
+	UFUNCTION(CallInEditor, Category = "Sailing")
+	void ResetSailCurveToForeAft();
+
+	/** Replace SailEfficiencyCurve with the square rig keys from the spec (weaker upwind, stronger downwind). */
+	UFUNCTION(CallInEditor, Category = "Sailing")
+	void ResetSailCurveToSquare();
+
+	/** Efficiency 0..1 at a wind angle in degrees. */
+	float GetSailEfficiency(float WindAngleDeg) const;
+
+	/** Turn-rate multiplier at a speed fraction (ForwardSpeed / MaxSpeed). */
+	float GetTurnBySpeed(float SpeedFraction) const;
+
 	// ---------- Sailing ----------
 
 	/** Inertia: higher = slower to speed up and slow down. */
@@ -43,9 +58,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
 	float KeelGrip = 6.f;
 
-	/** Efficiency (0..1) vs wind angle in degrees (0 = into the wind, 180 = dead downwind). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing")
-	TObjectPtr<UCurveFloat> SailEfficiencyCurve;
+	/**
+	 * Efficiency (0..1) vs wind angle in degrees (0 = into the wind, 180 = dead downwind).
+	 * Edit inline, or point External Curve at a shared UCurveFloat asset.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (XAxisName = "Wind angle (deg)", YAxisName = "Efficiency"))
+	FRuntimeFloatCurve SailEfficiencyCurve;
 
 	/** Time to move between sail levels. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0", Units = "Seconds"))
@@ -57,8 +75,8 @@ public:
 	float MaxTurnRate = 14.f;
 
 	/** Turn-rate multiplier vs ForwardSpeed / MaxSpeed (spec keys 0->0.1, 0.5->1.0, 1.0->0.8). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering")
-	TObjectPtr<UCurveFloat> TurnBySpeedCurve;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (XAxisName = "Speed fraction", YAxisName = "Turn multiplier"))
+	FRuntimeFloatCurve TurnBySpeedCurve;
 
 	/** How fast the rudder follows input (rudder units per second). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0"))

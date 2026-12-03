@@ -2,6 +2,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Ships/TBShipMovementComponent.h"
+#include "Ships/TBSailComponent.h"
 
 ATBShip::ATBShip()
 {
@@ -14,6 +15,8 @@ ATBShip::ATBShip()
 
 	ShipMovement = CreateDefaultSubobject<UTBShipMovementComponent>(TEXT("ShipMovement"));
 	ShipMovement->SetUpdatedComponent(HullMesh);
+
+	Sails = CreateDefaultSubobject<UTBSailComponent>(TEXT("Sails"));
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 }
