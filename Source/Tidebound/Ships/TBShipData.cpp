@@ -16,12 +16,20 @@ namespace TBShipDataCurves
 			Rich->SetKeyInterpMode(Handle, RCIM_Linear);
 		}
 	}
+
+	// Fore-and-aft rig (sloop, schooner). Retuned at Checkpoint 1 from the spec 2.2 starting keys
+	// (0 to 40 deg, 0.4 at 50): a fore-and-aft sail points higher, so it draws from 35 deg and is
+	// strong by 60 deg; slightly weaker dead downwind, where the mainsail blankets.
+	void SetForeAftKeys(FRuntimeFloatCurve& Curve)
+	{
+		SetKeys(Curve, { {0.f, 0.f}, {30.f, 0.f}, {35.f, 0.3f}, {45.f, 0.6f}, {60.f, 0.85f}, {90.f, 1.f}, {120.f, 0.95f}, {150.f, 0.75f}, {180.f, 0.6f} });
+	}
 }
 
 UTBShipData::UTBShipData()
 {
-	// Spec section 2.2 starting keys (fore-and-aft rig) and section 2.4 turn-by-speed keys.
-	TBShipDataCurves::SetKeys(SailEfficiencyCurve, { {0.f, 0.f}, {40.f, 0.f}, {50.f, 0.4f}, {100.f, 1.f}, {150.f, 0.75f}, {180.f, 0.7f} });
+	// Fore-and-aft rig (retuned, see SetForeAftKeys) and spec section 2.4 turn-by-speed keys.
+	TBShipDataCurves::SetForeAftKeys(SailEfficiencyCurve);
 	TBShipDataCurves::SetKeys(TurnBySpeedCurve, { {0.f, 0.1f}, {0.5f, 1.f}, {1.f, 0.8f} });
 }
 
@@ -29,7 +37,7 @@ void UTBShipData::ResetSailCurveToForeAft()
 {
 	Modify();
 	SailEfficiencyCurve.ExternalCurve = nullptr;
-	TBShipDataCurves::SetKeys(SailEfficiencyCurve, { {0.f, 0.f}, {40.f, 0.f}, {50.f, 0.4f}, {100.f, 1.f}, {150.f, 0.75f}, {180.f, 0.7f} });
+	TBShipDataCurves::SetForeAftKeys(SailEfficiencyCurve);
 }
 
 void UTBShipData::ResetSailCurveToSquare()

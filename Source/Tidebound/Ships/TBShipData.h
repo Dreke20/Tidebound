@@ -22,7 +22,7 @@ class TIDEBOUND_API UTBShipData : public UPrimaryDataAsset
 public:
 	UTBShipData();
 
-	/** Replace SailEfficiencyCurve with the fore-and-aft rig keys from the spec (sloop, schooner). */
+	/** Replace SailEfficiencyCurve with the fore-and-aft rig keys (retuned at Checkpoint 1) (sloop, schooner). */
 	UFUNCTION(CallInEditor, Category = "Sailing")
 	void ResetSailCurveToForeAft();
 
@@ -40,7 +40,7 @@ public:
 
 	/** Inertia: higher = slower to speed up and slow down. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "1"))
-	float Mass = 100.f;
+	float Mass = 50.f;
 
 	/** Drive force per unit of sail level, wind strength and efficiency. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
