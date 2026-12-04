@@ -188,10 +188,10 @@ New `IMC_OnFoot` (active while possessing the character):
 
 ## 11. Task list (do in order; one commit per task)
 
-- [ ] T1 `ATBCharacter` + `UTBCharacterMovementComponent` + `UTBCharacterData`. On-foot input (`IMC_OnFoot`). First and third person cameras. Test on a static greybox pier in `L_SailTest`.
-- [ ] T2 Greybox walkable decks on `BP_Ship_Sloop` and `BP_Ship_Target`: deck collision, rails, gangway gaps, helm placeholder, boarding nets, grapple points, quarterdeck + stairs on the target.
-- [ ] T3 Riding ships: based-movement settings, `CanBeBaseForCharacter`, aboard tracking, hull ignores aboard characters, jumping on deck. Debug `tb.ShowBase` (draws the character's movement base and current ship). Test with the character placed on the deck of a sailing ship (`tb.SpawnTarget` + spawn the character aboard).
-- [ ] **CHECKPOINT 1: Rod walks around a moving, rolling, turning deck.** It must feel solid. If it jitters or slides, fix it here before building on it (see §12 fallback).
+- [x] T1 `ATBCharacter` + `UTBCharacterMovementComponent` + `UTBCharacterData`. On-foot input (`IMC_OnFoot`). First and third person cameras. Test on a static greybox pier in `L_SailTest`.
+- [x] T2 Greybox walkable decks on `BP_Ship_Sloop` and `BP_Ship_Target`: deck collision, rails, gangway gaps, helm placeholder, boarding nets, grapple points, quarterdeck + stairs on the target.
+- [x] T3 Riding ships: based-movement settings, `CanBeBaseForCharacter`, aboard tracking, hull ignores aboard characters, jumping on deck. Debug `tb.ShowBase` (draws the character's movement base and current ship). Test with the character placed on the deck of a sailing ship (`tb.SpawnTarget` + spawn the character aboard).
+- [x] **CHECKPOINT 1: Rod walks around a moving, rolling, turning deck.** (passed 2026-12-04) It must feel solid. If it jitters or slides, fix it here before building on it (see §12 fallback).
 - [ ] T4 Interaction system: `UTBInteractableComponent`, focus trace, prompt in `WBP_OnFootHUD`, `tb.ShowInteract`.
 - [ ] T5 Helm: take and leave (possession swap, view blend, input context swap); unmanned-ship behaviour; game mode spawns the player on deck at the helm; AI yields to a player at its helm.
 - [ ] T6 Overboard: water entry, custom swim mode, splash, boarding nets, stranded respawn. A helmsman is put on foot when the ship starts sinking.
