@@ -287,4 +287,42 @@ public:
 	/** Where the sea is hidden inside this hull (it must match the hull mesh). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Decks")
 	FTBHullWaterMask WaterMask;
+
+	// ---------- Boarding (Phase 2 spec 7; the thrower's values are used for a grapple) ----------
+
+	/** Furthest a grapple reaches: from the grapple point on the rail to the other ship's hull. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GrappleRange = 2000.f;
+
+	/** Ships moving apart or past each other faster than this can't be grappled. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float GrappleMaxRelativeSpeed = 4.f;
+
+	/** How far from parallel (or anti-parallel) the two headings may be. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", ClampMax = "90", Units = "Degrees"))
+	float GrappleMaxHeadingDeg = 35.f;
+
+	/** Time for the lines to pull the other ship from where it was into the lashed pose. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float PullTime = 6.f;
+
+	/** Gap between the two rails once lashed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float BoardingGap = 150.f;
+
+	/** Lines part when the grapple points are further apart than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GrappleBreakDistance = 3000.f;
+
+	/** Share of its own wave motion (height, pitch, roll) a lashed follower keeps, so the pair doesn't look welded. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", ClampMax = "1"))
+	float LashedBobScale = 0.3f;
+
+	/** Hull-local X of the gangway centre (the gap in the rails). Lashed ships line their gangways up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (Units = "Centimeters"))
+	float GangwayX = -100.f;
+
+	/** Hull-local half-beam at the outside of the rails, at the gangway. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RailHalfBeam = 200.f;
 };

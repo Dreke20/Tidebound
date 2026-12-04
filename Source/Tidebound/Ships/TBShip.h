@@ -16,6 +16,8 @@ class UTBShipEffectsComponent;
 class UTBHullComponent;
 class UTBHelmComponent;
 class UTBClimbPointComponent;
+class UTBGrappleComponent;
+class UTBShipLashComponent;
 class ATBCharacter;
 
 /**
@@ -111,6 +113,11 @@ public:
 	 */
 	bool FindDeckPoint(const FVector& WorldPoint, float HalfHeight, FVector& OutLocation, UPrimitiveComponent** OutBase = nullptr) const;
 
+	// ---- Grappling (Phase 2 spec 7) ----
+
+	UTBShipLashComponent* GetLash() const { return Lash; }
+	UTBGrappleComponent* GetGrapple(ETBBroadsideSide InSide) const { return InSide == ETBBroadsideSide::Port ? GrapplePort : GrappleStarboard; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -124,6 +131,17 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBClimbPointComponent> ClimbStarboard;
+
+	/** Grapple points on the rails at the gangway (E: throw grapples / cut lines). Place them on the posts in each ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBGrappleComponent> GrapplePort;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBGrappleComponent> GrappleStarboard;
+
+	/** Lashed to another ship: leader or follower, the pull-in, the lines. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBShipLashComponent> Lash;
 
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")

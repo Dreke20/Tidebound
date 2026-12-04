@@ -144,6 +144,9 @@ private:
 
 	void HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right);
 
+	/** Lashed follower: move to Follow (the leader's offset), blended toward this ship's own wave pose. */
+	void TickFollower(const FTransform& Follow, float OwnTargetZ, float DeltaTime);
+
 	float ForwardSpeed = 0.f;  // m/s
 	float SidewaysSpeed = 0.f; // m/s, + = starboard
 

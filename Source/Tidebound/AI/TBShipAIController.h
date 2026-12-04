@@ -5,6 +5,7 @@
 #include "TBShipAIController.generated.h"
 
 class ATBShip;
+class UTBHullComponent;
 
 /**
  * Phase 1 target-ship brain (spec 5.3). Drives the ship only through its commands (SetSailLevel, SetRudder, FireSide),
@@ -62,11 +63,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI|Fire Back", meta = (ClampMin = "0.1", Units = "Seconds", EditCondition = "bFireBack"))
 	float FireCheckInterval = 0.5f;
 
+	/** Struck (spec 7.1): grappled, so sails furled and rudder centred until the ship respawns. */
+	UFUNCTION(BlueprintPure, Category = "Ship AI")
+	bool IsStruck() const { return bStruck; }
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 
 private:
 	ATBShip* GetShip() const;
+	void Strike(ATBShip& Ship);
+
+	UFUNCTION()
+	void HandleHullRespawned(UTBHullComponent* Hull);
+
+	bool bStruck = false;
 	void Steer(ATBShip& Ship);
 	void TryFireBack(ATBShip& Ship);
 

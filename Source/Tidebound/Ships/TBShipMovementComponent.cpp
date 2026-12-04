@@ -1,6 +1,7 @@
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
+#include "Ships/TBShipLashComponent.h"
 #include "Tidebound.h"
 // UE 5.8's Character.h trips C4996 on its own GetMovementBase override; not our code.
 PRAGMA_DISABLE_DEPRECATION_WARNINGS
@@ -217,6 +218,16 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	CurrentWaveRoll = FMath::FInterpTo(CurrentWaveRoll, TargetRoll, DeltaTime, Data->TiltInterpSpeed);
 	CurrentListRoll = FMath::FInterpTo(CurrentListRoll, ListRollDeg, DeltaTime, Data->ListInterpSpeed);
 
+	// Lashed follower (spec 7.2): carried by the leader, keeping a share of its own wave motion.
+	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
+	const UTBShipLashComponent* Lash = Ship ? Ship->GetLash() : nullptr;
+	FTransform Follow;
+	if (Lash && Lash->GetFollowTransform(Follow))
+	{
+		TickFollower(Follow, TargetZ, DeltaTime);
+		return;
+	}
+
 	// 3. Sail + rudder.
 	const float Mass = FMath::Max(1.f, Data->Mass);
 	// Flooding slows the ship; once it founders (control off) it only coasts.
@@ -273,6 +284,34 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 			SampleTickCount = 0;
 		}
 	}
+}
+
+void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float OwnTargetZ, float DeltaTime)
+{
+	const UTBShipData* Data = GetShipData();
+	const float Bob = Data ? Data->LashedBobScale : 0.f;
+	const FVector OldLocation = UpdatedComponent->GetComponentLocation();
+
+	// Rigid offset from the leader, blended toward the ship's own wave pose by LashedBobScale. Yaw and XY stay rigid.
+	FVector NewLocation = Follow.GetLocation();
+	NewLocation.Z = FMath::Lerp(NewLocation.Z, static_cast<double>(OwnTargetZ), static_cast<double>(Bob));
+	const FRotator Rigid = Follow.Rotator();
+	const FRotator NewRotation(FMath::Lerp(Rigid.Pitch, static_cast<double>(CurrentPitch + SinkPitch), static_cast<double>(Bob)), Rigid.Yaw,
+		FMath::Lerp(Rigid.Roll, static_cast<double>(CurrentWaveRoll + CurrentListRoll + SinkRoll), static_cast<double>(Bob)));
+
+	// No sweep: the follower goes where the lines hold it (the leader's sweep stops the pair).
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(NewLocation - OldLocation, NewRotation, /*bSweep*/ false, Hit);
+
+	// Velocity from the move (characters aboard inherit it when they jump); keep the speeds so cutting free carries on smoothly.
+	// Horizontal only, like a free ship's (the wave heave isn't velocity).
+	Velocity = (NewLocation - OldLocation) / DeltaTime;
+	Velocity.Z = 0.0;
+	const FVector Forward = FRotator(0.f, NewRotation.Yaw, 0.f).Vector();
+	const FVector Right = FRotator(0.f, NewRotation.Yaw + 90.f, 0.f).Vector();
+	ForwardSpeed = FMath::Max(0.f, static_cast<float>(FVector::DotProduct(Velocity, Forward)) / TBShipMovement::CmPerMeter);
+	SidewaysSpeed = static_cast<float>(FVector::DotProduct(Velocity, Right)) / TBShipMovement::CmPerMeter;
+	UpdateComponentVelocity();
 }
 
 void UTBShipMovementComponent::HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right)

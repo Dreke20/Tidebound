@@ -4,6 +4,8 @@
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBRudderComponent.h"
 #include "Ships/TBBroadsideComponent.h"
+#include "Ships/TBHullComponent.h"
+#include "Ships/TBShipLashComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -31,6 +33,21 @@ void ATBShipAIController::OnPossess(APawn* InPawn)
 		bHasCenter = true;
 	}
 	FireCheckTimer = FireCheckInterval;
+	if (const ATBShip* Ship = GetShip(); Ship && Ship->GetHull())
+	{
+		Ship->GetHull()->OnRespawned.AddUniqueDynamic(this, &ATBShipAIController::HandleHullRespawned);
+	}
+}
+
+void ATBShipAIController::HandleHullRespawned(UTBHullComponent* Hull)
+{
+	bStruck = false;
+}
+
+void ATBShipAIController::Strike(ATBShip& Ship)
+{
+	bStruck = true;
+	UE_LOG(LogTidebound, Log, TEXT("%s strikes: grappled"), *Ship.GetName());
 }
 
 void ATBShipAIController::Tick(float DeltaSeconds)
@@ -40,6 +57,24 @@ void ATBShipAIController::Tick(float DeltaSeconds)
 	ATBShip* Ship = GetShip();
 	if (!Ship || !HasAuthority() || !Ship->IsAfloat())
 	{
+		return;
+	}
+
+	if (!bStruck && Ship->GetLash() && Ship->GetLash()->IsLashed())
+	{
+		Strike(*Ship);
+	}
+	if (bStruck)
+	{
+		// Struck: sails furled, wheel centred, guns quiet.
+		if (UTBSailComponent* Sails = Ship->GetSails())
+		{
+			Sails->SetSailLevel(0.f);
+		}
+		if (UTBRudderComponent* Rudder = Ship->GetRudder())
+		{
+			Rudder->SetRudder(0.f);
+		}
 		return;
 	}
 

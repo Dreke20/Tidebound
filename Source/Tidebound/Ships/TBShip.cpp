@@ -9,6 +9,8 @@
 #include "Ships/TBShipData.h"
 #include "Interaction/TBHelmComponent.h"
 #include "Interaction/TBClimbPointComponent.h"
+#include "Interaction/TBGrappleComponent.h"
+#include "Ships/TBShipLashComponent.h"
 #include "Characters/TBCharacter.h"
 #include "Engine/World.h"
 #include "Tidebound.h"
@@ -54,6 +56,18 @@ ATBShip::ATBShip()
 	ClimbStarboard->SetupAttachment(HullMesh);
 	ClimbStarboard->SetRelativeLocation(FVector(-100.0, 185.0, 60.0));
 	ClimbStarboard->DeckPoint = FVector2D(-100.0, 120.0);
+
+	// Grapple points on the rail posts at the aft end of each gangway (the sloop's; BP_Ship_Target moves them).
+	GrapplePort = CreateDefaultSubobject<UTBGrappleComponent>(TEXT("GrapplePort"));
+	GrapplePort->SetupAttachment(HullMesh);
+	GrapplePort->Side = ETBBroadsideSide::Port;
+	GrapplePort->SetRelativeLocation(FVector(-212.0, -195.0, 298.0));
+	GrappleStarboard = CreateDefaultSubobject<UTBGrappleComponent>(TEXT("GrappleStarboard"));
+	GrappleStarboard->SetupAttachment(HullMesh);
+	GrappleStarboard->Side = ETBBroadsideSide::Starboard;
+	GrappleStarboard->SetRelativeLocation(FVector(-212.0, 195.0, 298.0));
+
+	Lash = CreateDefaultSubobject<UTBShipLashComponent>(TEXT("Lash"));
 
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);
@@ -112,6 +126,11 @@ void ATBShip::YieldController()
 
 void ATBShip::HandleSinkingStarted(UTBHullComponent* InHull)
 {
+	// Spec 7.2: a sinking ship's lines are cut.
+	if (HasAuthority() && Lash && Lash->IsLashed())
+	{
+		Lash->CutLines(TEXT("sinking"));
+	}
 	// Spec 6: whoever holds the helm of a sinking ship is put back on foot, on its deck.
 	if (HasAuthority() && Helmsman.IsValid() && Helm)
 	{

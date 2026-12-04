@@ -136,7 +136,7 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 ### 7.2 Lashed
 - **Leader and follower:**
   - The follower's movement component stops integrating and sets its transform to the leader's transform times the stored relative offset.
-  - Its wave sampling still adds a small relative bob (`LashedBobScale` ≈ 0.3), so the pair doesn't look welded.
+  - Its wave sampling still adds a small relative bob (`LashedBobScale` ≈ 0.3), so the pair doesn't look welded. (T7: the follower's height, pitch and roll are blended 30% toward its own wave pose; its XY and yaw stay rigid.)
   - The leader is the ship with a player helmsman, or else the grappling ship.
   - Lashed ships' sweeps ignore each other.
 - **Crossing:** walk through both gangway gaps and step or jump the 1.5 m gap. Optional, decided at T8: a plank is spawned across the gap (simple box, walkable).
@@ -154,7 +154,7 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 `WalkSpeed, SprintSpeed, JumpZVelocity, AirControl, StayBasedInAirHeight, LeaveShipGraceTime, EyeHeight, ThirdPersonArmLength, ViewBlendTime, InteractRange, EnterWaterDepth, SwimDepth, SwimSpeed, SwimHeightInterpSpeed, ClimbTime, StrandedDistance, StrandedTime, HelmViewBlendTime`.
 
 Added to `UTBShipData` (boarding is per ship class):
-`GrappleRange, GrappleMaxRelativeSpeed, GrappleMaxHeadingDeg, PullTime, BoardingGap, GrappleBreakDistance, LashedBobScale, UnmannedRudderReturnSpeed`.
+`GrappleRange, GrappleMaxRelativeSpeed, GrappleMaxHeadingDeg, PullTime, BoardingGap, GrappleBreakDistance, LashedBobScale, UnmannedRudderReturnSpeed`, plus the hull geometry the lashed pose needs: `GangwayX` (hull-local gangway centre) and `RailHalfBeam` (hull-local half-beam outside the rails), both scaled by the ship actor's scale (added at T7).
 
 The same rule as Phase 1 applies: every tuning number is a UPROPERTY or lives in a data asset.
 
@@ -196,7 +196,7 @@ New `IMC_OnFoot` (active while possessing the character):
 - [x] T5 Helm: take and leave (possession swap, view blend, input context swap); unmanned-ship behaviour; game mode spawns the player on deck at the helm; AI yields to a player at its helm.
 - [x] T6 Overboard: water entry, custom swim mode, splash, boarding nets, stranded respawn. A helmsman is put on foot when the ship starts sinking.
 - [x] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
-- [ ] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.
+- [x] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.
 - [ ] T8 Crossing between lashed decks; decide on the plank.
 - [ ] T9 Taking a ship: take the enemy helm, remove its AI, sail it away, home-ship switch. `tb.Grapple` debug (instantly lash to the nearest ship).
 - [ ] T10 Edge cases: sinking while lashed or with people aboard; leaving the helm while aiming; ships colliding while lashed. On-foot HUD strip and "Lashed" line. Move remaining magic numbers into data. Console: `tb.TeleportAboard` (put the character on the nearest ship's deck).
