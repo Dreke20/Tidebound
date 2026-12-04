@@ -9,6 +9,7 @@ class UInputMappingContext;
 struct FInputActionValue;
 class ATBShip;
 class UTBShipHUDWidget;
+class UTBOnFootHUDWidget;
 class ATBCharacter;
 
 /**
@@ -46,6 +47,10 @@ protected:
 	/** Hold to sprint (Left Shift, left stick click). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> SprintAction;
+
+	/** Use what the player looks at on foot; at the helm (T5), leave it (E, gamepad X / Square). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
 
 	/** First / third person (V, right stick click). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
@@ -100,6 +105,13 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
 	TObjectPtr<UTBShipHUDWidget> HUDWidget;
 
+	/** On-foot HUD (crosshair, interaction prompt). BP_ShipPlayerController sets WBP_OnFootHUD. Draws only while on foot. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBOnFootHUDWidget> OnFootHUDWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
+	TObjectPtr<UTBOnFootHUDWidget> OnFootHUDWidget;
+
 private:
 	ATBShip* GetShip() const;
 	ATBCharacter* GetCharacter() const;
@@ -115,6 +127,7 @@ private:
 	void OnSprintStarted(const FInputActionValue& Value);
 	void OnSprintCompleted(const FInputActionValue& Value);
 	void OnToggleView(const FInputActionValue& Value);
+	void OnInteract(const FInputActionValue& Value);
 
 	void OnRudder(const FInputActionValue& Value);
 	void OnRudderReleased(const FInputActionValue& Value);

@@ -8,12 +8,14 @@
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 #include "UI/TBShipHUDWidget.h"
+#include "UI/TBOnFootHUDWidget.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
 {
 	bShowMouseCursor = false;
 	HUDWidgetClass = UTBShipHUDWidget::StaticClass();
+	OnFootHUDWidgetClass = UTBOnFootHUDWidget::StaticClass();
 }
 
 void ATBShipPlayerController::BeginPlay()
@@ -35,6 +37,15 @@ void ATBShipPlayerController::BeginPlay()
 		if (HUDWidget)
 		{
 			HUDWidget->AddToViewport();
+		}
+		if (OnFootHUDWidgetClass)
+		{
+			OnFootHUDWidget = CreateWidget<UTBOnFootHUDWidget>(this, OnFootHUDWidgetClass);
+			if (OnFootHUDWidget)
+			{
+				OnFootHUDWidget->SetInteractAction(InteractAction);
+				OnFootHUDWidget->AddToViewport();
+			}
 		}
 	}
 }
@@ -105,6 +116,10 @@ void ATBShipPlayerController::SetupInputComponent()
 	if (ToggleViewAction)
 	{
 		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
+	}
+	if (InteractAction)
+	{
+		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnInteract);
 	}
 }
 
@@ -183,6 +198,14 @@ void ATBShipPlayerController::OnToggleView(const FInputActionValue& Value)
 	if (ATBCharacter* Char = GetCharacter())
 	{
 		Char->ToggleView();
+	}
+}
+
+void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->TryInteract();
 	}
 }
 

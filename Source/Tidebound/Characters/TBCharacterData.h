@@ -37,6 +37,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Seconds"))
 	float LeaveShipGraceTime = 0.5f;
 
+	// ---------- Interaction ----------
+
+	/** How far from the eyes the character can use things (helm, nets, grapples). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Centimeters"))
+	float InteractRange = 250.f;
+
 	// ---------- Camera ----------
 
 	/** Degrees of view rotation per unit of look input. */

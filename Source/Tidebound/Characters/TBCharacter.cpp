@@ -6,6 +6,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Ships/TBShip.h"
+#include "Interaction/TBInteractableComponent.h"
+#include "Interaction/TBInteractionSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
 #include "Tidebound.h"
@@ -16,6 +18,12 @@ namespace TBCharacterDebug
 		TEXT("tb.ShowBase"),
 		0,
 		TEXT("1 = draw each on-foot character's movement base (line to the base component) and its current ship."),
+		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarShowInteract(
+		TEXT("tb.ShowInteract"),
+		0,
+		TEXT("1 = draw interactables near the player: green = focus, yellow = usable, red = not usable now. Shows the reach ray."),
 		ECVF_Cheat);
 }
 
@@ -95,6 +103,14 @@ void ATBCharacter::Tick(float DeltaSeconds)
 		UpdateAboard(DeltaSeconds);
 	}
 	UpdateCamera(DeltaSeconds);
+	if (IsLocallyControlled())
+	{
+		UpdateInteractFocus();
+	}
+	else
+	{
+		InteractFocus.Reset();
+	}
 #if ENABLE_DRAW_DEBUG
 	if (TBCharacterDebug::CVarShowBase.GetValueOnGameThread() != 0)
 	{
@@ -150,6 +166,96 @@ void ATBCharacter::SetCurrentShip(ATBShip* NewShip)
 		NewShip->AddAboard(this);
 	}
 	UE_LOG(LogTidebound, Log, TEXT("%s: %s -> %s"), *GetName(), OldShip ? *OldShip->GetName() : TEXT("ashore"), NewShip ? *NewShip->GetName() : TEXT("ashore"));
+}
+
+void ATBCharacter::GetEyes(FVector& OutLocation, FVector& OutDirection) const
+{
+	OutLocation = CameraArm->GetComponentLocation(); // the arm pivots at eye height
+	OutDirection = (Controller ? Controller->GetControlRotation() : GetActorRotation()).Vector();
+}
+
+void ATBCharacter::UpdateInteractFocus()
+{
+	UWorld* World = GetWorld();
+	const UTBInteractionSubsystem* Subsystem = World ? World->GetSubsystem<UTBInteractionSubsystem>() : nullptr;
+	const float Reach = CharacterData ? CharacterData->InteractRange : 250.f;
+	if (!Subsystem)
+	{
+		InteractFocus.Reset();
+		return;
+	}
+	FVector Eye, Dir;
+	GetEyes(Eye, Dir);
+#if ENABLE_DRAW_DEBUG
+	const bool bDebug = TBCharacterDebug::CVarShowInteract.GetValueOnGameThread() != 0;
+	if (bDebug)
+	{
+		DrawDebugLine(World, Eye + Dir * 20.f, Eye + Dir * Reach, FColor::White, false, -1.f, 0, 0.5f);
+	}
+#endif
+
+	// Score by how far off the view ray each candidate is, as a share of its focus radius; nearest to the ray wins.
+	UTBInteractableComponent* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (const TWeakObjectPtr<UTBInteractableComponent>& Weak : Subsystem->GetInteractables())
+	{
+		UTBInteractableComponent* It = Weak.Get();
+		if (!It)
+		{
+			continue;
+		}
+		const FVector Point = It->GetComponentLocation();
+		const FVector ToPoint = Point - Eye;
+		const float Radius = It->GetFocusRadius();
+		const float Along = FVector::DotProduct(ToPoint, Dir);
+		if (Along < 0.f || ToPoint.SizeSquared() > FMath::Square(Reach + Radius))
+		{
+			continue;
+		}
+		const float OffRay = (ToPoint - Dir * Along).Size();
+		const bool bUsable = It->CanInteract(this);
+		bool bCandidate = bUsable && OffRay <= Radius;
+		if (bCandidate)
+		{
+			// In plain sight: nothing other than the interactable's own actor in the way (it may be part of a mesh).
+			FHitResult Hit;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(TBInteractSight), false, this);
+			if (World->LineTraceSingleByChannel(Hit, Eye, Point, ECC_Visibility, Query) && Hit.GetActor() != It->GetOwner()
+				&& Hit.Distance < ToPoint.Size() - Radius)
+			{
+				bCandidate = false;
+			}
+		}
+		const float Score = OffRay / Radius;
+		if (bCandidate && Score < BestScore)
+		{
+			BestScore = Score;
+			Best = It;
+		}
+#if ENABLE_DRAW_DEBUG
+		if (bDebug)
+		{
+			DrawDebugSphere(World, Point, Radius, 12, bUsable ? FColor::Yellow : FColor::Red, false, -1.f, 0, 0.5f);
+			DrawDebugString(World, Point, It->GetPrompt(this).ToString(), nullptr, FColor::White, 0.f, true);
+		}
+#endif
+	}
+	InteractFocus = Best;
+#if ENABLE_DRAW_DEBUG
+	if (bDebug && Best)
+	{
+		DrawDebugSphere(World, Best->GetComponentLocation(), Best->GetFocusRadius() + 2.f, 12, FColor::Green, false, -1.f, 0, 1.5f);
+	}
+#endif
+}
+
+bool ATBCharacter::TryInteract()
+{
+	UTBInteractableComponent* Focus = InteractFocus.Get();
+	const bool bDone = HasAuthority() && Focus && Focus->CanInteract(this) && Focus->Interact(this);
+	UE_LOG(LogTidebound, Log, TEXT("%s interact: %s -> %s"), *GetName(),
+		Focus ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Focus->GetOwner()), *Focus->GetName()) : TEXT("nothing"), bDone ? TEXT("done") : TEXT("refused"));
+	return bDone;
 }
 
 void ATBCharacter::DrawBaseDebug() const

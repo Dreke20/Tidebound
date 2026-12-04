@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class UTBCharacterData;
 class UTBCharacterMovementComponent;
 class ATBShip;
+class UTBInteractableComponent;
 
 /**
  * The player on foot (Phase 2). Walks decks, later takes helms, swims and boards.
@@ -63,6 +64,19 @@ public:
 	 */
 	void PlaceAboard(ATBShip* Ship);
 
+	// ---- Interaction (spec 5) ----
+
+	/** What the player is looking at and could use now (null if nothing). Picked each tick on the local player. */
+	UFUNCTION(BlueprintPure, Category = "Character|Interaction")
+	UTBInteractableComponent* GetInteractFocus() const { return InteractFocus.Get(); }
+
+	/** Command: use the current focus. Returns true if something happened. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Interaction")
+	bool TryInteract();
+
+	/** Eye position and look direction used for interaction (independent of the third-person camera). */
+	void GetEyes(FVector& OutLocation, FVector& OutDirection) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -92,6 +106,10 @@ private:
 	void SetCurrentShip(ATBShip* NewShip);
 	void DrawBaseDebug() const;
 
+	/** Pick the interactable nearest the view ray within reach and in plain sight (tb.ShowInteract draws it). */
+	void UpdateInteractFocus();
+
+	TWeakObjectPtr<UTBInteractableComponent> InteractFocus;
 	TWeakObjectPtr<ATBShip> CurrentShip;
 	float OffShipTime = 0.f;
 
