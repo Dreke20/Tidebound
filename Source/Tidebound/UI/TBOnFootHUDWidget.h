@@ -9,8 +9,9 @@ class UInputAction;
 
 /**
  * On-foot HUD (Phase 2 spec 10), drawn in NativePaint like the ship HUD: a crosshair dot and the interaction prompt
- * ("E  Take the helm") for the character's focus. Draws nothing unless the owning player possesses an ATBCharacter.
- * T10 adds the ship status strip. WBP_OnFootHUD is an empty child for later styling.
+ * ("E  Take the helm") for the character's focus, and a compact strip for the ship you are on (or your home ship while
+ * you are in the water): hull, flooding, reload, and "Lashed to ..." while it is lashed.
+ * Draws nothing unless the owning player possesses an ATBCharacter. WBP_OnFootHUD is an empty child for later styling.
  */
 UCLASS()
 class TIDEBOUND_API UTBOnFootHUDWidget : public UUserWidget
@@ -55,7 +56,46 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
 	FLinearColor KeyColor = FLinearColor(1.f, 0.8f, 0.35f);
 
+	// ---- Ship strip (spec 10): your current ship, or your home ship while in the water ----
+
+	/** Top-left of the strip, measured from the bottom-left corner of the screen (Y up). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FVector2D StripOffset = FVector2D(40.0, 170.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip", meta = (ClampMin = "6"))
+	int32 StripFontSize = 13;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FVector2D StripBarSize = FVector2D(110.0, 7.0);
+
+	/** Space for the label left of each bar. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip", meta = (ClampMin = "0"))
+	float StripLabelWidth = 50.f;
+
+	/** Hull bar at full HP (blends toward HullLowColor as HP drops). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor HullColor = FLinearColor(0.85f, 0.8f, 0.7f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor HullLowColor = FLinearColor(0.9f, 0.15f, 0.1f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor FloodColor = FLinearColor(0.15f, 0.55f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor ReloadReadyColor = FLinearColor(1.f, 0.75f, 0.2f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor ReloadingColor = FLinearColor(0.55f, 0.55f, 0.55f);
+
+	/** "Lashed to ..." line. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
+	FLinearColor LashedColor = FLinearColor(1.f, 0.8f, 0.35f);
+
 private:
+	/** Draws the ship strip; returns the layer used. */
+	int32 PaintShipStrip(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
 	UPROPERTY(Transient)
 	TObjectPtr<const UInputAction> InteractAction;
 };

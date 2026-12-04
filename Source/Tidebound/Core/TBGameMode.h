@@ -15,6 +15,7 @@ class ATBCharacter;
  *   other ship's deck (`near`) or on the actor tagged OnFootStartTag (`pier`). On foot, run it again to go back to
  *   your ship's helm.
  * - `tb.Grapple` (test): instantly lash your ship to the nearest other ship, or cut the lines if already lashed.
+ * - `tb.TeleportAboard` (test): on foot, stand on the nearest ship's deck by its wheel.
  * With bStartAtHelm the player starts as its character standing at the ship's wheel, already sailing.
  */
 UCLASS()
@@ -47,6 +48,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	bool ToggleGrapple();
+
+	/** Test (tb.TeleportAboard): put the on-foot character on the nearest afloat ship's deck, by its wheel. */
+	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
+	bool TeleportAboard();
 
 	/** Spawn the player's character at its ship's wheel and give it the helm (Phase 2). Off = Phase 1 style, ship only. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound")

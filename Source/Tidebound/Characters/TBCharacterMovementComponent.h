@@ -83,6 +83,8 @@ private:
 	float SwimHeightInterpSpeed = 4.f;
 	float SwimFriction = 2.f;
 	float ClimbTime = 1.2f;
+	float ClimbOverHeight = 20.f;
+	float ClimbUpShare = 0.7f;
 
 	mutable TWeakObjectPtr<UWaterBodyComponent> OceanBody;
 

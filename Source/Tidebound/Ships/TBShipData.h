@@ -90,6 +90,10 @@ public:
 	/** Turn-rate multiplier at a speed fraction (ForwardSpeed / MaxSpeed). */
 	float GetTurnBySpeed(float SpeedFraction) const;
 
+	/** Ship class name shown on the HUD ("Sloop"). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "General")
+	FText DisplayName;
+
 	// ---------- Sailing ----------
 
 	/** Inertia: higher = slower to speed up and slow down. */

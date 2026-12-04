@@ -262,6 +262,7 @@ void ATBCharacter::UpdateStranded(float DeltaSeconds)
 		}
 		if (Ship)
 		{
+			UE_LOG(LogTidebound, Log, TEXT("%s: stranded"), *GetName());
 			RespawnAboard(Ship);
 		}
 	}
@@ -290,7 +291,7 @@ bool ATBCharacter::RespawnAboard(ATBShip* Ship)
 	{
 		Controller->SetControlRotation(FRotator(0.f, Stand.Rotator().Yaw, 0.f));
 	}
-	UE_LOG(LogTidebound, Log, TEXT("%s: stranded - back aboard %s"), *GetName(), *Ship->GetName());
+	UE_LOG(LogTidebound, Log, TEXT("%s: back aboard %s, by the wheel"), *GetName(), *Ship->GetName());
 	return true;
 }
 

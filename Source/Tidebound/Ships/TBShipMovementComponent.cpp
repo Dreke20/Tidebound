@@ -299,18 +299,38 @@ void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float Targ
 	NewLocation.Z = FMath::FInterpTo(OldLocation.Z, static_cast<double>(TargetZ), static_cast<double>(DeltaTime), static_cast<double>(Data ? Data->HeightInterpSpeed : 3.f));
 	const FRotator NewRotation(CurrentPitch + SinkPitch, Follow.Rotator().Yaw, CurrentWaveRoll + CurrentListRoll + SinkRoll);
 
-	// No sweep: the follower goes where the lines hold it (the leader's sweep stops the pair).
-	FHitResult Hit;
-	SafeMoveUpdatedComponent(NewLocation - OldLocation, NewRotation, /*bSweep*/ false, Hit);
-
-	// Velocity from the move (characters aboard inherit it when they jump); keep the speeds so cutting free carries on smoothly.
-	// Horizontal only, like a free ship's (the wave heave isn't velocity).
-	Velocity = (NewLocation - OldLocation) / DeltaTime;
+	// Velocity from the intended move (characters aboard inherit it when they jump); keep the speeds so cutting free carries
+	// on smoothly. Horizontal only, like a free ship's (the wave heave isn't velocity).
+	const FVector Delta = NewLocation - OldLocation;
+	Velocity = Delta / DeltaTime;
 	Velocity.Z = 0.0;
 	const FVector Forward = FRotator(0.f, NewRotation.Yaw, 0.f).Vector();
 	const FVector Right = FRotator(0.f, NewRotation.Yaw + 90.f, 0.f).Vector();
 	ForwardSpeed = FMath::Max(0.f, static_cast<float>(FVector::DotProduct(Velocity, Forward)) / TBShipMovement::CmPerMeter);
 	SidewaysSpeed = static_cast<float>(FVector::DotProduct(Velocity, Right)) / TBShipMovement::CmPerMeter;
+
+	// Swept like a free ship (the partner is ignored while lashed). People never stop it, as in TickComponent.
+	FHitResult Hit;
+	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ true, Hit);
+	if (Hit.IsValidBlockingHit() && Cast<ACharacter>(Hit.GetActor()))
+	{
+		UpdatedPrimitive->IgnoreActorWhenMoving(Hit.GetActor(), true);
+		const FVector Rest = Delta * (1.f - Hit.Time);
+		Hit = FHitResult();
+		SafeMoveUpdatedComponent(Rest, NewRotation, /*bSweep*/ true, Hit);
+	}
+	if (Hit.IsValidBlockingHit())
+	{
+		// Fouled on a rock or a third ship: the lines part and this hull is free again (spec 7.2, decided at T10).
+		// Holding it in place would let the leader drag it through; snapping it back would teleport it past the obstacle.
+		if (ATBShip* Ship = Cast<ATBShip>(GetOwner()); Ship && Ship->GetLash())
+		{
+			Ship->GetLash()->CutLines(FString::Printf(TEXT("%s fouled on %s"), *Ship->GetName(), *GetNameSafe(Hit.GetActor())));
+		}
+		HandleBlockingHit(Hit, Forward, Right);
+		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, /*bHandleImpact*/ false);
+		Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed) * TBShipMovement::CmPerMeter;
+	}
 	UpdateComponentVelocity();
 }
 

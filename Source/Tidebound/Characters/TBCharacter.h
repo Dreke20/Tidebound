@@ -95,7 +95,7 @@ public:
 	/** Authority: step away from the wheel onto Deck (if found) at Stand, upright, walking. */
 	void ExitHelm(const FTransform& Stand, UPrimitiveComponent* Deck);
 
-	/** Authority: put the character back on Ship's deck by the wheel (stranded in the sea). */
+	/** Authority: put the character on Ship's deck by the wheel (stranded in the sea, or tb.TeleportAboard). */
 	UFUNCTION(BlueprintCallable, Category = "Character")
 	bool RespawnAboard(ATBShip* Ship);
 

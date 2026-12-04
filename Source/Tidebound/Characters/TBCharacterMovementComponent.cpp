@@ -18,7 +18,6 @@ UTBCharacterMovementComponent::UTBCharacterMovementComponent()
 	bImpartBaseVelocityZ = true;
 	bImpartBaseAngularVelocity = true;
 	bOrientRotationToMovement = false;
-	BrakingDecelerationSwimming = 300.f; // swimming slows to a stop when you let go
 }
 
 void UTBCharacterMovementComponent::ApplyCharacterData(const UTBCharacterData* Data)
@@ -38,7 +37,10 @@ void UTBCharacterMovementComponent::ApplyCharacterData(const UTBCharacterData* D
 	SwimSpeed = Data->SwimSpeed;
 	SwimHeightInterpSpeed = Data->SwimHeightInterpSpeed;
 	SwimFriction = Data->SwimFriction;
+	BrakingDecelerationSwimming = Data->SwimBraking; // swimming slows to a stop when you let go
 	ClimbTime = Data->ClimbTime;
+	ClimbOverHeight = Data->ClimbOverHeight;
+	ClimbUpShare = FMath::Clamp(Data->ClimbUpShare, 0.1f, 0.95f);
 }
 
 void UTBCharacterMovementComponent::SetSprinting(bool bNewSprinting)
@@ -166,8 +168,8 @@ void UTBCharacterMovementComponent::PhysClimb(float DeltaTime, int32 Iterations)
 	ClimbAlpha = FMath::Min(1.f, ClimbAlpha + DeltaTime / FMath::Max(0.05f, ClimbTime));
 
 	// Straight up the hull side to just above the deck, then in over the gangway (no animation: a simple lerp, spec 6).
-	const FVector Over(ClimbStartLocal.X, ClimbStartLocal.Y, ClimbEndLocal.Z + 20.0);
-	constexpr float UpShare = 0.7f;
+	const FVector Over(ClimbStartLocal.X, ClimbStartLocal.Y, ClimbEndLocal.Z + ClimbOverHeight);
+	const float UpShare = ClimbUpShare;
 	const FVector Local = ClimbAlpha < UpShare
 		? FMath::Lerp(ClimbStartLocal, Over, FMath::InterpEaseInOut(0.f, 1.f, ClimbAlpha / UpShare, 2.f))
 		: FMath::Lerp(Over, ClimbEndLocal, FMath::InterpEaseInOut(0.f, 1.f, (ClimbAlpha - UpShare) / (1.f - UpShare), 2.f));

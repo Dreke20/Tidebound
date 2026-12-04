@@ -47,6 +47,20 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GrappleCommand),
 		ECVF_Cheat);
 
+	void TeleportAboardCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
+		{
+			GameMode->TeleportAboard();
+		}
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdTeleportAboard(
+		TEXT("tb.TeleportAboard"),
+		TEXT("Test: on foot, stand on the nearest afloat ship's deck, by its wheel."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TeleportAboardCommand),
+		ECVF_Cheat);
+
 	FAutoConsoleCommandWithWorldAndArgs CmdOnFoot(
 		TEXT("tb.OnFoot"),
 		TEXT("Test: leave the helm (same as E); 'near' = then stand on the nearest other ship's deck, 'pier' = on the OnFootStart actor. On foot: back to your helm."),
@@ -240,6 +254,35 @@ bool ATBGameMode::ToggleGrapple()
 	const ETBBroadsideSide Side = Ship->GetActorTransform().InverseTransformPositionNoScale(Nearest->GetActorLocation()).Y >= 0.0
 		? ETBBroadsideSide::Starboard : ETBBroadsideSide::Port;
 	return UTBShipLashComponent::Lash(Ship, Side, Nearest, /*bInstant*/ true);
+}
+
+bool ATBGameMode::TeleportAboard()
+{
+	UWorld* World = GetWorld();
+	ATBCharacter* Character = Cast<ATBCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!World || !Character)
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.TeleportAboard: needs the player on foot (leave the helm first)."));
+		return false;
+	}
+	ATBShip* Nearest = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	for (TActorIterator<ATBShip> It(World); It; ++It)
+	{
+		const double DistSq = FVector::DistSquared(It->GetActorLocation(), Character->GetActorLocation());
+		if (It->IsAfloat() && DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Nearest = *It;
+		}
+	}
+	if (!Nearest || !Character->RespawnAboard(Nearest))
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.TeleportAboard: no afloat ship with a deck by its wheel."));
+		return false;
+	}
+	UE_LOG(LogTidebound, Log, TEXT("tb.TeleportAboard: %s aboard %s"), *Character->GetName(), *Nearest->GetName());
+	return true;
 }
 
 ATBShip* ATBGameMode::SpawnTargetShip(float DistanceCm)

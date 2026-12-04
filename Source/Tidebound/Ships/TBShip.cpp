@@ -195,6 +195,11 @@ void ATBShip::PossessedBy(AController* NewController)
 	AimAlpha = 0.f;
 }
 
+FText ATBShip::GetShipDisplayName() const
+{
+	return ShipData && !ShipData->DisplayName.IsEmpty() ? ShipData->DisplayName : NSLOCTEXT("TBShip", "Ship", "Ship");
+}
+
 bool ATBShip::IsAfloat() const
 {
 	return !Hull || Hull->IsAfloat();

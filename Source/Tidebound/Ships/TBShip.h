@@ -41,7 +41,10 @@ public:
 	void AddLookInput(FVector2D LookDelta);
 
 	/** Aim mode (local camera state). Entering picks the side the camera is looking toward. */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Camera")
 	void SetAiming(bool bNewAiming);
+
+	UFUNCTION(BlueprintPure, Category = "Ship|Camera")
 	bool IsAiming() const { return bAiming; }
 	ETBBroadsideSide GetAimSide() const { return AimSide; }
 
@@ -120,6 +123,10 @@ public:
 
 	UTBShipLashComponent* GetLash() const { return Lash; }
 	UTBGrappleComponent* GetGrapple(ETBBroadsideSide InSide) const { return InSide == ETBBroadsideSide::Port ? GrapplePort : GrappleStarboard; }
+
+	/** The ship class name for the HUD (UTBShipData::DisplayName), or "Ship". */
+	UFUNCTION(BlueprintPure, Category = "Ship")
+	FText GetShipDisplayName() const;
 
 protected:
 	virtual void BeginPlay() override;

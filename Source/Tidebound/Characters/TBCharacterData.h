@@ -58,9 +58,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0"))
 	float SwimFriction = 2.f;
 
+	/** How quickly a swimmer stops when you let go of the stick. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "CentimetersPerSecondSquared"))
+	float SwimBraking = 300.f;
+
 	/** Time to climb a boarding net from the water onto the deck. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0.05", Units = "Seconds"))
 	float ClimbTime = 1.2f;
+
+	/** The climb goes straight up the hull side to this far above the deck point, then in over the gangway. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ClimbOverHeight = 20.f;
+
+	/** Share of ClimbTime spent going up (the rest is stepping in over the rail). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0.1", ClampMax = "0.95"))
+	float ClimbUpShare = 0.7f;
 
 	/** In the water farther than this from every ship ... */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))

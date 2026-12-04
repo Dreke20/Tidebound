@@ -3,6 +3,7 @@
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBHullComponent.h"
+#include "Ships/TBShipLashComponent.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -194,6 +195,17 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		StatusRow(TEXT("Flood"), Hull->GetFlooding(), FloodColor, FloodNote);
 	}
 	Pen.Y += LineH * 0.3f;
+
+	// Lashed (spec 10 asks for it on foot; at the helm it matters as much: the pair sails as one).
+	const UTBShipLashComponent* Lash = Ship->GetLash();
+	if (const ATBShip* Partner = Lash ? Lash->GetPartner() : nullptr)
+	{
+		const FString PartnerName = Partner->GetShipDisplayName().ToString();
+		Text(Lash->IsPulling()
+			? FString::Printf(TEXT("Hauling alongside: %s  %d%%"), *PartnerName, FMath::RoundToInt(Lash->GetPullAlpha() * 100.f))
+			: FString::Printf(TEXT("Lashed to %s"), *PartnerName), Pen, AimTextColor);
+		Pen.Y += LineH;
+	}
 
 	// --- Aim mode -----------------------------------------------------------------
 	if (Ship->IsAiming())
