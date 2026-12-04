@@ -10,6 +10,9 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "World/TBWaterQuery.h"
 #include "World/TBCurrentManager.h"
 #include "WaterBodyComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
@@ -22,6 +25,64 @@ namespace TBShipMovement
 		TEXT("tb.ShowSamples"),
 		0,
 		TEXT("1 = draw each ship's wave sample points: a sphere at the sampled water height (bow red, stern blue, port green, starboard yellow) joined to the hull."),
+		ECVF_Cheat);
+
+	/** The ship the first player sails, stands on, or last took the helm of; else the nearest ship to them. */
+	ATBShip* FindPlayerShip(UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+		if (!Pawn)
+		{
+			return nullptr;
+		}
+		if (ATBShip* Possessed = Cast<ATBShip>(const_cast<APawn*>(Pawn)))
+		{
+			return Possessed;
+		}
+		if (const ACharacter* Character = Cast<ACharacter>(Pawn))
+		{
+			if (const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(Character->GetMovementBaseObject()))
+			{
+				if (ATBShip* Ship = Cast<ATBShip>(Base->GetOwner()))
+				{
+					return Ship;
+				}
+			}
+		}
+		ATBShip* Nearest = nullptr;
+		double Best = TNumericLimits<double>::Max();
+		for (TActorIterator<ATBShip> It(World); It; ++It)
+		{
+			const double D = FVector::DistSquared(It->GetActorLocation(), Pawn->GetActorLocation());
+			if (D < Best)
+			{
+				Best = D;
+				Nearest = *It;
+			}
+		}
+		return Nearest;
+	}
+
+	void RefloatCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		ATBShip* Ship = FindPlayerShip(World);
+		UTBShipMovementComponent* Move = Ship ? Ship->GetShipMovement() : nullptr;
+		if (!Move)
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("tb.Refloat: no ship."));
+			return;
+		}
+		const FVector Before = Ship->GetActorLocation();
+		const bool bOk = Move->Refloat();
+		UE_LOG(LogTidebound, Log, TEXT("tb.Refloat %s: %s (moved %.1f m)"), *Ship->GetName(), bOk ? TEXT("afloat") : TEXT("no open water found"),
+			FVector::Dist2D(Before, Ship->GetActorLocation()) / CmPerMeter);
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdRefloat(
+		TEXT("tb.Refloat"),
+		TEXT("Debug: move the player's ship (sailed, stood on, or nearest) off the ground to the nearest open water."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RefloatCommand),
 		ECVF_Cheat);
 }
 
@@ -122,6 +183,100 @@ void UTBShipMovementComponent::SetSinkPose(float PitchDeg, float RollDeg, float 
 void UTBShipMovementComponent::SetControlEnabled(bool bEnabled)
 {
 	if (HasMovementAuthority()) { bControlEnabled = bEnabled; }
+}
+
+void UTBShipMovementComponent::SetHeld(bool bNewHeld)
+{
+	if (HasMovementAuthority() && bHeld != bNewHeld)
+	{
+		bHeld = bNewHeld;
+		if (bHeld)
+		{
+			ForwardSpeed = 0.f;
+			SidewaysSpeed = 0.f;
+		}
+		UE_LOG(LogTidebound, Log, TEXT("%s: %s"), *GetNameSafe(GetOwner()), bHeld ? TEXT("held in place") : TEXT("released"));
+	}
+}
+
+bool UTBShipMovementComponent::FindSeaBed(const FVector& WorldPoint, float TopZ, float BottomZ, float& OutZ) const
+{
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBSeaBed), /*bTraceComplex*/ true, GetOwner());
+	TArray<FHitResult> Hits;
+	GetWorld()->LineTraceMultiByChannel(Hits, FVector(WorldPoint.X, WorldPoint.Y, TopZ), FVector(WorldPoint.X, WorldPoint.Y, BottomZ), ECC_Visibility, Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		const AActor* Actor = Hit.GetActor();
+		if (Hit.bBlockingHit && !Cast<APawn>(Actor))
+		{
+			OutZ = Hit.ImpactPoint.Z;
+			return true;
+		}
+	}
+	return false;
+}
+
+float UTBShipMovementComponent::ComputeGrounding(const FVector& Location, float Yaw, float MeanHeight, const UTBShipData& Data) const
+{
+	if (Data.KeelDepth <= 0.f)
+	{
+		return 0.f;
+	}
+	const float Keel = MeanHeight + Data.DraftOffset - Data.KeelDepth;
+	const float Soft = FMath::Max(1.f, Data.GroundingSoftDepth);
+	// Bow (where a ship meets a shelf head on) and midships (beached broadside).
+	const FVector Points[] = {
+		Location + FRotator(0.f, Yaw, 0.f).RotateVector(Data.SamplePoints.Num() > 0 ? FVector(Data.SamplePoints[0].X, 0.f, 0.f) : FVector::ZeroVector),
+		Location };
+	float Result = 0.f;
+	for (const FVector& Point : Points)
+	{
+		float BedZ;
+		if (FindSeaBed(Point, MeanHeight + 50.f, Keel - Soft, BedZ))
+		{
+			Result = FMath::Max(Result, FMath::Clamp(1.f - (Keel - BedZ) / Soft, 0.f, 1.f));
+		}
+	}
+	return Result;
+}
+
+bool UTBShipMovementComponent::Refloat()
+{
+	const UTBShipData* Data = GetShipData();
+	if (!HasMovementAuthority() || !Data || !UpdatedComponent || !UpdatedPrimitive)
+	{
+		return false;
+	}
+	const FVector Start = UpdatedComponent->GetComponentLocation();
+	const FQuat Rotation = FRotator(0.f, UpdatedComponent->GetComponentRotation().Yaw, 0.f).Quaternion();
+	const float Need = Data->KeelDepth + RefloatClearance;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBRefloat), false, GetOwner());
+	const FCollisionShape Shape = UpdatedPrimitive->GetCollisionShape(5.f);
+	for (float Radius = 0.f; Radius <= RefloatMaxDistance; Radius += RefloatStep)
+	{
+		const int32 Steps = Radius <= 0.f ? 1 : FMath::Max(8, FMath::CeilToInt(UE_TWO_PI * Radius / RefloatStep));
+		for (int32 i = 0; i < Steps; ++i)
+		{
+			const float Angle = UE_TWO_PI * i / Steps;
+			FVector Candidate = Start + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
+			const float Water = GetWaterHeightAt(Candidate);
+			Candidate.Z = Water + Data->DraftOffset;
+			float BedZ;
+			if (FindSeaBed(Candidate, Water + 50.f, Water - Need, BedZ))
+			{
+				continue; // too shallow here
+			}
+			if (GetWorld()->OverlapBlockingTestByChannel(Candidate, Rotation, UpdatedPrimitive->GetCollisionObjectType(), Shape, Params))
+			{
+				continue;
+			}
+			UpdatedComponent->SetWorldLocationAndRotation(Candidate, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+			ResetMotion();
+			Grounding = 0.f;
+			return true;
+		}
+	}
+	return false;
 }
 
 void UTBShipMovementComponent::ResetMotion()
@@ -242,6 +397,20 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	SidewaysSpeed *= FMath::Max(0.f, 1.f - Data->KeelGrip * DeltaTime);
 	SidewaysSpeed += (bControlEnabled ? LeewayAccel : 0.f) * DeltaTime;
 
+	// Soft grounding (Phase 3 spec 6): the shoaling sea bed drains way before the hull's sweep meets the shelf.
+	Grounding = bControlEnabled ? ComputeGrounding(Location, Yaw, MeanHeight, *Data) : 0.f;
+	if (Grounding > 0.f)
+	{
+		const float Keep = FMath::Max(0.f, 1.f - Data->GroundingDrag * Grounding * DeltaTime);
+		ForwardSpeed *= Keep;
+		SidewaysSpeed *= Keep;
+	}
+	if (bHeld)
+	{
+		ForwardSpeed = 0.f;
+		SidewaysSpeed = 0.f;
+	}
+
 	const float NewYaw = Yaw + (bControlEnabled ? YawRateDeg + DebugYawRate : 0.f) * DeltaTime;
 
 	// 4. Integrate and sweep.
@@ -251,7 +420,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
 
 	// The sea current carries the ship on top of its own way (Phase 3 spec 1.3); it stays out of Forward/SidewaysSpeed.
-	CurrentDrift = SampleCurrent(Location, *Data);
+	CurrentDrift = bHeld ? FVector::ZeroVector : SampleCurrent(Location, *Data);
 	FVector Delta = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter * DeltaTime;
 	Delta.Z = NewZ - Location.Z;
 
@@ -270,7 +439,15 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	if (Hit.IsValidBlockingHit())
 	{
 		HandleBlockingHit(Hit, Forward, Right);
-		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, /*bHandleImpact*/ false);
+		// Slide along a shore, never up it: a hull meeting a sloping shelf would otherwise ride up the slope.
+		FVector SlideNormal(Hit.Normal.X, Hit.Normal.Y, 0.0);
+		SlideNormal = SlideNormal.GetSafeNormal();
+		if (!SlideNormal.IsNearlyZero())
+		{
+			FVector Flat = Delta;
+			Flat.Z = 0.0;
+			SlideAlongSurface(Flat, 1.f - Hit.Time, SlideNormal, Hit, /*bHandleImpact*/ false);
+		}
 	}
 
 	Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter;

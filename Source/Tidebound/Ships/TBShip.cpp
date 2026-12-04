@@ -110,6 +110,11 @@ void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)
 	if (HasAuthority())
 	{
 		Helmsman = NewHelmsman;
+		// A newly built raft is held where it was built until someone takes the helm (stand-in for the T6 anchor).
+		if (NewHelmsman && ShipMovement)
+		{
+			ShipMovement->SetHeld(false);
+		}
 	}
 }
 
@@ -251,9 +256,14 @@ UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
 	return InSide == ETBBroadsideSide::Port ? PortBroadside : StarboardBroadside;
 }
 
+bool ATBShip::HasGuns() const
+{
+	return (PortBroadside && PortBroadside->HasGuns()) || (StarboardBroadside && StarboardBroadside->HasGuns());
+}
+
 void ATBShip::SetAiming(bool bNewAiming)
 {
-	if (bNewAiming && (!IsAfloat() || !GetController()))
+	if (bNewAiming && (!IsAfloat() || !GetController() || !HasGuns()))
 	{
 		bNewAiming = false;
 	}

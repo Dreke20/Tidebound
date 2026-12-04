@@ -55,12 +55,12 @@ void UTBVitalsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		return;
 	}
 
-	// In the water: swimming, or awash (feet below the passing wave: wading, a low raft deck). At the helm the
-	// character rides above the deck, so it counts as dry unless the ship ships water (later).
+	// In the water: swimming, or awash (feet below the passing wave: wading, a low raft deck - at its steering oar too;
+	// the sloop's deck stands well clear of the waves).
 	const UTBCharacterMovementComponent* Move = Character->GetTBMovement();
 	const bool bSwimming = Move && Move->IsOverboard();
 	bool bAwash = false;
-	if (Move && !bSwimming && !Character->IsAtHelm())
+	if (Move && !bSwimming)
 	{
 		const FVector Location = Character->GetActorLocation();
 		const float Feet = Location.Z - Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();

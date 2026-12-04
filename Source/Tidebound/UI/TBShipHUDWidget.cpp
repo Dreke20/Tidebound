@@ -4,6 +4,8 @@
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBShipLashComponent.h"
+#include "Characters/TBCharacter.h"
+#include "Survival/TBVitalsComponent.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -145,7 +147,7 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	Pen.Y += Bar.Y + LineH * 0.4f;
 
 	// --- Status bars: reload (both sides), hull, flooding ---------------------------
-	const FVector2f SBar(StatusBarSize);
+	FVector2f SBar(StatusBarSize); // narrowed for the vitals inset
 	const FSlateFontInfo SmallFont = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(8, FontSize - 4));
 	const float RowH = FMath::Max(SBar.Y, SmallFont.Size * 1.4f) + 4.f;
 	auto StatusRow = [&](const FString& Label, float Fraction, const FLinearColor& Fill, const FString& After)
@@ -165,7 +167,7 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 
 	for (const ETBBroadsideSide BroadsideSide : { ETBBroadsideSide::Port, ETBBroadsideSide::Starboard })
 	{
-		if (const UTBBroadsideComponent* Broadside = Ship->GetBroadside(BroadsideSide))
+		if (const UTBBroadsideComponent* Broadside = Ship->GetBroadside(BroadsideSide); Broadside && Broadside->HasGuns())
 		{
 			const bool bReady = Broadside->IsLoaded();
 			StatusRow(BroadsideSide == ETBBroadsideSide::Port ? TEXT("Port") : TEXT("Stbd"), bReady ? 1.f : Broadside->GetReloadFraction(),
@@ -205,6 +207,45 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 			? FString::Printf(TEXT("Hauling alongside: %s  %d%%"), *PartnerName, FMath::RoundToInt(Lash->GetPullAlpha() * 100.f))
 			: FString::Printf(TEXT("Lashed to %s"), *PartnerName), Pen, AimTextColor);
 		Pen.Y += LineH;
+	}
+
+	// Held where it was built (until the T6 anchor), or touching bottom.
+	if (const UTBShipMovementComponent* Move = Ship->GetShipMovement())
+	{
+		if (Move->IsHeld())
+		{
+			Text(TEXT("Held fast"), Pen, AimTextColor);
+			Pen.Y += LineH;
+		}
+		else if (Move->GetGrounding() >= 1.f)
+		{
+			Text(TEXT("Aground - sail off the slope"), Pen, IronsColor);
+			Pen.Y += LineH;
+		}
+		else if (Move->GetGrounding() > 0.f)
+		{
+			Text(TEXT("Shoaling"), Pen, AimTextColor);
+			Pen.Y += LineH;
+		}
+	}
+
+	// --- Vitals inset (the helmsman's) ---------------------------------------------
+	const ATBCharacter* Helmsman = Ship->GetHelmsman();
+	if (const UTBVitalsComponent* Vitals = Helmsman ? Helmsman->GetVitals() : nullptr)
+	{
+		const FVector2f Saved = SBar;
+		SBar.X = VitalsBarWidth;
+		auto Vital = [&](const TCHAR* Label, float Value, const FString& After)
+		{
+			const bool bDanger = Value <= VitalsDangerLevel;
+			StatusRow(Label, Value / 100.f, bDanger ? VitalsDangerColor : VitalsColor, After);
+		};
+		Vital(TEXT("Health"), Vitals->GetHealth(), FString());
+		Vital(TEXT("Hunger"), Vitals->GetHunger(), FString());
+		Vital(TEXT("Thirst"), Vitals->GetThirst(), FString());
+		Vital(TEXT("Warmth"), Vitals->GetWarmth(), Vitals->IsInWater() ? TEXT("WET") : (Vitals->IsWet() ? TEXT("Damp") : FString()));
+		SBar = Saved;
+		Pen.Y += LineH * 0.3f;
 	}
 
 	// --- Aim mode -----------------------------------------------------------------

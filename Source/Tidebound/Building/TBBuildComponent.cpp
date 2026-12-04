@@ -8,6 +8,8 @@
 #include "Resources/TBInventoryComponent.h"
 #include "World/TBIsland.h"
 #include "World/TBWaterQuery.h"
+#include "Ships/TBShip.h"
+#include "Ships/TBShipMovementComponent.h"
 #include "WaterBodyComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -151,7 +153,18 @@ AActor* UTBBuildComponent::PlacePiece(UTBBuildableData* Buildable, FVector Locat
 		CampPiece->SetBuildable(Buildable);
 	}
 	Piece->FinishSpawning(Transform);
-	Piece->AttachToActor(Island, FAttachmentTransformRules::KeepWorldTransform); // rides the island's drift and tremors
+	if (ATBShip* Ship = Cast<ATBShip>(Piece))
+	{
+		// The raft (spec 6) floats free; it is held where it was built until someone takes its helm (the T6 anchor's stand-in).
+		if (UTBShipMovementComponent* ShipMove = Ship->GetShipMovement())
+		{
+			ShipMove->SetHeld(true);
+		}
+	}
+	else
+	{
+		Piece->AttachToActor(Island, FAttachmentTransformRules::KeepWorldTransform); // rides the island's drift and tremors
+	}
 	UE_LOG(LogTidebound, Log, TEXT("%s built %s (%s) on %s at %s"), *Character->GetName(), *Piece->GetName(), *Buildable->GetCostString(),
 		*Island->GetName(), *Ground.ToCompactString());
 	OnPiecePlaced.Broadcast(Buildable, Piece);
@@ -180,16 +193,15 @@ bool UTBBuildComponent::CheckPlacement(const UTBBuildableData* Buildable, const 
 		OutReason = LOCTEXT("Nothing", "Nothing to build");
 		return false;
 	}
-	if (Buildable->Placement == ETBPlacement::Waterline)
-	{
-		OutReason = LOCTEXT("Waterline", "Can't build at the waterline yet");
-		return false;
-	}
 	const UTBCharacterMovementComponent* Move = Character->GetTBMovement();
 	if (Move && Move->IsOverboard())
 	{
 		OutReason = LOCTEXT("Swimming", "Can't build while swimming");
 		return false;
+	}
+	if (Buildable->Placement == ETBPlacement::Waterline)
+	{
+		return CheckWaterline(Buildable, Location, OutGround, OutIsland, OutReason);
 	}
 
 	// The ground straight below the look point.
@@ -260,6 +272,132 @@ bool UTBBuildComponent::CheckPlacement(const UTBBuildableData* Buildable, const 
 	return true;
 }
 
+float UTBBuildComponent::CalmSeaAt(const FVector& Location) const
+{
+	if (!OceanBody.IsValid())
+	{
+		OceanBody = TBWater::FindOceanBody(GetWorld());
+	}
+	return TBWater::SampleCalmHeight(OceanBody.Get(), Location, 0.f);
+}
+
+bool UTBBuildComponent::CheckWaterline(const UTBBuildableData* Buildable, const FVector& Location, FVector& OutGround, ATBIsland*& OutIsland,
+	FText& OutReason) const
+{
+	const ATBCharacter* Character = GetCharacter();
+	const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+	if (!Character || !Data)
+	{
+		return false;
+	}
+	const float Sea = CalmSeaAt(Location);
+	OutGround = FVector(Location.X, Location.Y, Sea);
+
+	const float Dist2D = FVector::Dist2D(Character->GetActorLocation(), OutGround);
+	if (Dist2D > Data->BuildRange + Buildable->FootprintRadius)
+	{
+		OutReason = LOCTEXT("TooFar", "Too far away");
+		return false;
+	}
+	if (Dist2D < Buildable->FootprintRadius + Character->GetCapsuleComponent()->GetScaledCapsuleRadius())
+	{
+		OutReason = LOCTEXT("TooNear", "Step back");
+		return false;
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBBuildWaterline), false, Character);
+	if (const AActor* GhostActor = Ghost.Get())
+	{
+		Params.AddIgnoredActor(GhostActor);
+	}
+	// Sea bed below a point: false if there is none within RaftMaxDepth (open water); the island it belongs to, if any.
+	auto SeaBed = [&](const FVector& Point, float& OutBedZ, AActor*& OutActor)
+	{
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(Point.X, Point.Y, Sea + 300.f), FVector(Point.X, Point.Y, Sea - Buildable->RaftMaxDepth - 1.f),
+			ECC_Visibility, Params))
+		{
+			return false;
+		}
+		OutBedZ = Hit.ImpactPoint.Z;
+		OutActor = Hit.GetActor();
+		return true;
+	};
+
+	// The footprint: its centre and a ring at FootprintRadius.
+	const int32 Ring = FMath::Max(4, WaterlineSamples);
+	for (int32 i = -1; i < Ring; ++i)
+	{
+		const float Angle = UE_TWO_PI * FMath::Max(0, i) / Ring;
+		const FVector Point = i < 0 ? OutGround : OutGround + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Buildable->FootprintRadius;
+		float BedZ = 0.f;
+		AActor* Bed = nullptr;
+		if (!SeaBed(Point, BedZ, Bed))
+		{
+			OutReason = LOCTEXT("TooDeep", "Too deep: build closer in");
+			return false;
+		}
+		if (const ATBShip* Ship = Cast<ATBShip>(Bed))
+		{
+			OutReason = FText::Format(LOCTEXT("ShipInWay", "Too close to the {0}"), Ship->GetShipDisplayName());
+			return false;
+		}
+		if (ATBIsland* Island = Cast<ATBIsland>(Bed); Island && !OutIsland)
+		{
+			OutIsland = Island;
+		}
+		if (Sea - BedZ < Buildable->RaftMinDepth)
+		{
+			OutReason = BedZ >= Sea ? LOCTEXT("OnLand", "Build it in the water") : LOCTEXT("TooShallow", "Too shallow: build further out");
+			return false;
+		}
+	}
+	if (!OutIsland)
+	{
+		OutReason = LOCTEXT("NoShore", "Build off an island's shore");
+		return false;
+	}
+
+	// Ships afloat nearby (their hull outline, roughly).
+	for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+	{
+		const UPrimitiveComponent* Hull = It->GetHullMesh();
+		const float Reach = Buildable->FootprintRadius + (Hull ? static_cast<float>(Hull->Bounds.BoxExtent.Size2D()) : 0.f);
+		if (FVector::Dist2D(It->GetActorLocation(), OutGround) < Reach)
+		{
+			OutReason = FText::Format(LOCTEXT("ShipNear", "Too close to the {0}"), It->GetShipDisplayName());
+			return false;
+		}
+	}
+
+	// Dry land within RaftShoreDistance of the footprint's edge.
+	bool bShore = false;
+	const float Step = FMath::Max(50.f, ShoreSearchStep);
+	for (float Out = Buildable->FootprintRadius + Step; Out <= Buildable->FootprintRadius + Buildable->RaftShoreDistance && !bShore; Out += Step)
+	{
+		for (int32 i = 0; i < Ring && !bShore; ++i)
+		{
+			const float Angle = UE_TWO_PI * i / Ring;
+			const FVector Point = OutGround + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Out;
+			FHitResult Hit;
+			bShore = GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0.f, 0.f, 2000.f), Point, ECC_Visibility, Params)
+				&& Cast<ATBIsland>(Hit.GetActor()) != nullptr;
+		}
+	}
+	if (!bShore)
+	{
+		OutReason = LOCTEXT("FarShore", "Too far from the shore");
+		return false;
+	}
+	if (!CanAfford(Buildable))
+	{
+		OutReason = FText::Format(LOCTEXT("Cost", "Needs {0}"), FText::FromString(Buildable->GetCostString()));
+		return false;
+	}
+	OutReason = FText::GetEmpty();
+	return true;
+}
+
 void UTBBuildComponent::SpawnGhost()
 {
 	const UTBBuildableData* Buildable = GetSelected();
@@ -315,14 +453,27 @@ void UTBBuildComponent::UpdateGhost()
 	{
 		Params.AddIgnoredActor(GhostActor);
 	}
-	bHasSpot = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Dir * Data->BuildRange * LookTraceScale, ECC_Visibility, Params);
+	const float Reach = Data->BuildRange * LookTraceScale;
+	bHasSpot = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Dir * Reach, ECC_Visibility, Params);
+	if (Buildable->Placement == ETBPlacement::Waterline && Dir.Z < -UE_KINDA_SMALL_NUMBER)
+	{
+		// Waterline pieces stand on the sea: aim at the calm water surface unless something above it is nearer.
+		const float Sea = CalmSeaAt(Eye);
+		const float T = (Sea - Eye.Z) / Dir.Z;
+		if (T > 0.f && T <= Reach + Buildable->FootprintRadius && (!bHasSpot || T < Hit.Distance))
+		{
+			Hit.ImpactPoint = Eye + Dir * T;
+			bHasSpot = true;
+		}
+	}
 	if (bHasSpot)
 	{
 		ATBIsland* Island = nullptr;
 		FVector Ground;
 		bPlacementValid = CheckPlacement(Buildable, Hit.ImpactPoint, Ground, Island, InvalidReason);
-		// Facing the builder (the piece's front is +X), plus the wheel's turn.
-		GhostWorldYaw = FRotator::NormalizeAxis(Dir.Rotation().Yaw + 180.f + GhostYaw);
+		// Land pieces face the builder (their front is +X); the raft's bow points away, out to sea. Plus the wheel's turn.
+		const float Facing = Buildable->Placement == ETBPlacement::Waterline ? 0.f : 180.f;
+		GhostWorldYaw = FRotator::NormalizeAxis(Dir.Rotation().Yaw + Facing + GhostYaw);
 		GhostLocation = Hit.ImpactPoint;
 		if (Island || bPlacementValid)
 		{

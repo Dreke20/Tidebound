@@ -63,6 +63,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ship|Broadside")
 	const TArray<USceneComponent*>& GetGunPorts() const { return GunPorts; }
 
+	/** False on a ship with no gun ports on this side (the raft): it can't aim or fire, and the HUD hides its reload row. */
+	bool HasGuns() const { return GunPorts.Num() > 0; }
+
 	/** Port used for the arc preview (middle of the battery). Null if the side has no ports. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Broadside")
 	USceneComponent* GetMiddleGunPort() const;

@@ -70,6 +70,9 @@ public:
 	UTBBroadsideComponent* GetBroadside(ETBBroadsideSide InSide) const;
 	UTBBroadsideComponent* GetAimedBroadside() const { return GetBroadside(AimSide); }
 
+	/** Any gun on either side (the raft has none: no aiming, no reload rows). */
+	bool HasGuns() const;
+
 	/** Camera yaw relative to the bow, degrees (-180..180). 0 = looking forward from behind. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Camera")
 	float GetLookYawOffset() const { return LookYawOffset; }

@@ -93,4 +93,25 @@ protected:
 	/** Below this efficiency the ship counts as in irons (when the wind is forward of the beam). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD", meta = (ClampMin = "0", ClampMax = "1"))
 	float IronsEfficiency = 0.05f;
+
+	// ---- Vitals inset (Phase 3 spec 12: you can starve or freeze at the helm) ----
+
+	/** Bar fill for a vital at a safe level. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor VitalsColor = FLinearColor(0.85f, 0.75f, 0.5f);
+
+	/** Bar fill (and label) for a vital at or below VitalsDangerLevel. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor VitalsDangerColor = FLinearColor(0.9f, 0.2f, 0.1f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals", meta = (ClampMin = "0", ClampMax = "100"))
+	float VitalsDangerLevel = 25.f;
+
+	/** "WET" / "Damp" note colour. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor WetColor = FLinearColor(0.45f, 0.75f, 1.f);
+
+	/** Width of each vitals bar (narrower than the status bars: an inset). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals", meta = (ClampMin = "10"))
+	float VitalsBarWidth = 90.f;
 };

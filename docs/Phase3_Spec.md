@@ -400,12 +400,33 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
       - chest stow and take;
       - rest, then death, then waking at the lean-to;
       - B, wheel, LMB and Eat through injected Enhanced Input.
-- [ ] **CHECKPOINT 1: Rod survives on Wreckfall.** Gather, swim to the wreck and salvage it, warm up, eat and drink, build the camp, die once and respawn at the lean-to. It must feel like survival, not a checklist. Tune tremor size and rate here.
-- [ ] T5 Raft:
+- [x] **CHECKPOINT 1: Rod survives on Wreckfall.** Gather, swim to the wreck and salvage it, warm up, eat and drink, build the camp, die once and respawn at the lean-to. It must feel like survival, not a checklist. Tune tremor size and rate here.
+- [x] T5 Raft:
   - `BP_Ship_Raft` + `DA_Ship_Raft`: logs, square sail, steering-oar helm, grapple point, `WaterMask`, no broadsides (check that the ship and its HUD work without guns);
   - the raft buildable with waterline placement; spawned afloat, anchored;
   - wet from wash on the low deck.
   - Console: `tb.Refloat`.
+  - *Done notes (2026-12-04):*
+    - CHECKPOINT 1: Rod moved on to T5 (2026-12-04).
+    - Raft hull: `SM_Greybox_Raft` from `SourceArt/Greybox/gen_raft.py`: seven 5 m logs across a 3 m beam on two cross beams, deck 0.5 m above the waterline, about 11 cm draft. A box for simple collision, plus a hidden `Deck` box (BlockAll) so visibility traces (helm stand point, build checks) find the deck, as on the sloop.
+    - `BP_Ship_Raft` (`Ships/Raft`): the sloop Blueprint with its rails, guns, wheel and boom taken off. It has a mast and yard, a square `SailMesh` hung across the beam (the effects component still furls and bellies it), a steering oar at the stern (the helm; you stand just forward of the crutch), an anchor stone at the bow (used in T6), climb points at the sides, and grapple posts amidships. Chase camera 13 m back, 3.5 m up.
+    - `DA_Ship_Raft`: square-rig curve (nothing closer than 60–70° to the wind), `SailArea` 14, so about 4 m/s running before the wind at full sail and 3–3.7 m/s on a broad reach (`MaxSpeed` 4.5). `MaxHullHP` 60 (three sloop hits), no guns, `WaterMask` matching the logs with `TopZ` at the deck, so waves over the deck show. `DraftOffset` −10 cm.
+    - No guns: `UTBBroadsideComponent::HasGuns()`. A ship without guns can't aim, and the helm HUD hides the empty reload rows.
+    - Helm HUD: "Held fast", "Shoaling" and "Aground - sail off the slope" lines. The helmsman's vitals inset (§12, deferred from T3): Health, Hunger, Thirst and Warmth bars, red at 25 or below, with WET / Damp.
+    - Waterline placement (`UTBBuildComponent::CheckWaterline`):
+      - the look point is where the view meets the calm sea;
+      - the centre and a ring of 8 points at `FootprintRadius` (2.7 m) must have sea bed between `RaftMinDepth` 0.6 m and `RaftMaxDepth` 3 m below calm sea level;
+      - dry island ground within `RaftShoreDistance` 10 m of the footprint;
+      - no ship in the way, within `BuildRange` plus the footprint, and the cost.
+
+      Reasons: "Too shallow: build further out", "Too deep: build closer in", "Build it in the water", "Too far from the shore", "Too close to the Sloop". The ghost (`BP_Build_RaftGhost`) faces out to sea. On Wreckfall's gentle east beach that means wading in to about knee depth.
+    - Deviation: `RaftMinDepth` is 0.6 m, not 0.8 m. The east shelf is so gentle that 0.8 m under the whole 5 m footprint is too far out to reach from where you can wade.
+    - Anchor stand-in until T6: a placed raft is held where it was built (`UTBShipMovementComponent::SetHeld`: no way, no current drift, still floats). Taking its steering oar releases it. T6 replaces this with the real anchor, let go on placing.
+    - Soft grounding (all ships, `UTBShipData` › Grounding): `KeelDepth` (raft 15 cm, sloop and target 1.5 m; 0 = off) and `GroundingSoftDepth`. Speed drains by `GroundingDrag` as the sea bed under the bow or midships comes within the soft depth. A hull that does touch slides along the shore and no longer rides up it. Tested: the raft driven at the east beach slowed from 1.2 to 0.3 m/s before touching.
+    - `tb.Refloat`: moves the player's ship (sailed, stood on, or nearest) to the nearest spot with `KeelDepth` + 2 m of water and nothing in the way, within 80 m, and stops it.
+    - Wet aboard: being awash now counts at the helm too (the raft's helmsman stands on the low deck). In Wreckfall's calm sea (40 cm waves) the deck stays dry at the helm about 3–95 cm above the passing wave; in a real swell the logs are awash. Tune `DraftOffset` if it should wash more.
+    - Deviation: the raft has a grapple point on each side, like every ship (a grapple throws only to its own side, so one point would make the raft board from one side only).
+    - Tested in PIE with injected input: B to the raft, the reasons, place, cost taken, held; board, E at the oar (released), sails up, 3.2–3.7 m/s; helm HUD without reload rows and with the vitals inset; soft grounding; `tb.Refloat`.
 - [ ] T6 Anchoring:
   - anchor (let go, haul in by hand) and capstan (on the sloop and target) interactables;
   - depth check, island-relative anchor point, rode constraint, swing;

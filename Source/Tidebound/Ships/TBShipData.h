@@ -184,6 +184,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
 	float ListInterpSpeed = 1.25f;
 
+	// ---------- Grounding (Phase 3 spec 6: soft grounding on island shelves) ----------
+
+	/** How deep the hull reaches below the waterline (the hull pivot). 0 = no soft grounding, only the hard stop of the sweep. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float KeelDepth = 0.f;
+
+	/** Speed starts to drain when an island's sea bed is closer than this under the keel (bow or midships). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "1", Units = "Centimeters"))
+	float GroundingSoftDepth = 150.f;
+
+	/** Share of speed lost per second with the keel on the bottom (scaled down with the water left under it). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0"))
+	float GroundingDrag = 2.5f;
+
 	// ---------- Broadsides ----------
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))

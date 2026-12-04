@@ -75,6 +75,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
 	void ResetMotion();
 
+	/**
+	 * Held in place (Phase 3 T5): no way, no leeway, no current drift; the hull still floats. A newly built raft is
+	 * held until someone takes its helm. Stand-in for the anchor until T6 (UTBAnchorComponent).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void SetHeld(bool bNewHeld);
+
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	bool IsHeld() const { return bHeld; }
+
+	/** Share (0..1) of the soft-grounding drag acting now: 0 = clear water under the keel, 1 = on the bottom. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	float GetGrounding() const { return Grounding; }
+
+	/**
+	 * Debug fallback (tb.Refloat): move the ship to the nearest spot within RefloatMaxDistance with RefloatClearance of
+	 * water under the keel and nothing in the way, keeping its heading, and stop it. False if none was found.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	bool Refloat();
+
 	/** Current heel + list, degrees. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
 	float GetExtraRoll() const { return HeelRollDeg + CurrentListRoll; }
@@ -121,6 +142,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "MetersPerSecond"))
 	float MinImpactSpeed = 0.2f;
 
+	/** tb.Refloat searches this far from the ship for open water. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Grounding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RefloatMaxDistance = 8000.f;
+
+	/** tb.Refloat: ring spacing of the search. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Grounding", meta = (ClampMin = "50", Units = "Centimeters"))
+	float RefloatStep = 500.f;
+
+	/** tb.Refloat: water wanted under the keel, on top of KeelDepth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Grounding", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RefloatClearance = 200.f;
+
 	/** Sea current added to the ship's motion this tick (current x CurrentScale), m/s. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
 	FVector GetCurrentDrift() const { return CurrentDrift; }
@@ -162,6 +195,15 @@ private:
 
 	void HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right);
 
+	/**
+	 * Height of an island's sea bed below WorldPoint (traced down from TopZ to BottomZ), or false if none. Ships, characters and
+	 * water are not sea bed.
+	 */
+	bool FindSeaBed(const FVector& WorldPoint, float TopZ, float BottomZ, float& OutZ) const;
+
+	/** Soft grounding: 0..1 from the sea bed under the bow and midships. */
+	float ComputeGrounding(const FVector& Location, float Yaw, float MeanHeight, const UTBShipData& Data) const;
+
 	/** Lashed follower: XY and yaw from Follow (the leader's heading frame), floating toward TargetZ with its own pitch and roll. */
 	void TickFollower(const FTransform& Follow, float TargetZ, float DeltaTime);
 
@@ -182,6 +224,8 @@ private:
 	float SinkRoll = 0.f;
 	float SinkDepth = 0.f;
 	bool bControlEnabled = true;
+	bool bHeld = false;
+	float Grounding = 0.f;
 
 	float CurrentPitch = 0.f;
 	float CurrentWaveRoll = 0.f;

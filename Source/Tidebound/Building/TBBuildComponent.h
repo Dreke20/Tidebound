@@ -72,6 +72,7 @@ public:
 	bool IsPlacementValid() const { return bPlacementValid; }
 
 	/** Why the ghost is red (empty when valid). */
+	UFUNCTION(BlueprintPure, Category = "Build")
 	FText GetInvalidReason() const { return InvalidReason; }
 
 	UFUNCTION(BlueprintPure, Category = "Build")
@@ -94,6 +95,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build")
 	bool bExitAfterPlace = true;
 
+	/** Waterline pieces: directions (around the footprint, and out from it toward the shore) checked for depth and dry land. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "4", ClampMax = "32"))
+	int32 WaterlineSamples = 8;
+
+	/** Waterline pieces: step of the search for dry land within RaftShoreDistance. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "50", Units = "Centimeters"))
+	float ShoreSearchStep = 250.f;
+
 	/** The look trace reaches this much further than BuildRange (looking down a slope). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "1"))
 	float LookTraceScale = 2.f;
@@ -112,6 +121,16 @@ private:
 	 * OutIsland; OutReason says why not.
 	 */
 	bool CheckPlacement(const UTBBuildableData* Buildable, const FVector& Location, FVector& OutGround, ATBIsland*& OutIsland, FText& OutReason) const;
+
+	/**
+	 * Waterline rule (the raft, spec 6): the water under the footprint (its centre and a ring at FootprintRadius) is between
+	 * RaftMinDepth and RaftMaxDepth deep at calm sea level, dry land is within RaftShoreDistance, and no ship is in the way.
+	 * OutGround is the centre at calm sea level; OutIsland the island whose shelf it is on.
+	 */
+	bool CheckWaterline(const UTBBuildableData* Buildable, const FVector& Location, FVector& OutGround, ATBIsland*& OutIsland, FText& OutReason) const;
+
+	/** Calm sea level at a world XY (the ocean body's water plane). */
+	float CalmSeaAt(const FVector& Location) const;
 
 	/** Follow the look point with the ghost and recheck it. */
 	void UpdateGhost();
