@@ -85,6 +85,10 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(FireAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnFire);
 	}
+	if (RepairAction)
+	{
+		EIC->BindAction(RepairAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnRepair);
+	}
 }
 
 ATBShip* ATBShipPlayerController::GetShip() const
@@ -183,5 +187,13 @@ void ATBShipPlayerController::OnFire(const FInputActionValue& Value)
 	if (Ship && Ship->IsAiming())
 	{
 		Ship->FireSide(Ship->GetAimSide());
+	}
+}
+
+void ATBShipPlayerController::OnRepair(const FInputActionValue& Value)
+{
+	if (ATBShip* Ship = GetShip())
+	{
+		Ship->RepairWorstLeak();
 	}
 }

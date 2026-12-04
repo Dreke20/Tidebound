@@ -13,6 +13,7 @@ class UTBShipMovementComponent;
 class UTBSailComponent;
 class UTBRudderComponent;
 class UTBShipEffectsComponent;
+class UTBHullComponent;
 
 /**
  * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
@@ -43,6 +44,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
 	bool FireSide(ETBBroadsideSide InSide);
 
+	/** Command: start plugging the worst leak (authority). */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Hull")
+	bool RepairWorstLeak();
+
+	/** Test helper: hit the hull at a hull-space point, as a cannonball would. e.g. `ke * DebugHullHit 0 200 -50 25`. */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Debug")
+	void DebugHullHit(float LocalX, float LocalY, float LocalZ, float Damage);
+
 	UTBBroadsideComponent* GetBroadside(ETBBroadsideSide InSide) const;
 	UTBBroadsideComponent* GetAimedBroadside() const { return GetBroadside(AimSide); }
 
@@ -56,6 +65,10 @@ public:
 	UTBSailComponent* GetSails() const { return Sails; }
 	UTBRudderComponent* GetRudder() const { return Rudder; }
 	UTBShipEffectsComponent* GetEffects() const { return Effects; }
+	UTBHullComponent* GetHull() const { return Hull; }
+
+	/** False while sinking or sunk: commands are ignored. */
+	bool IsAfloat() const;
 
 protected:
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
@@ -163,6 +176,10 @@ protected:
 	/** Cosmetic wake, spray, sail shape and sounds (T10). Assets set in the ship Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBShipEffectsComponent> Effects;
+
+	/** HP, leaks, flooding, sinking, repair (T13). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBHullComponent> Hull;
 
 	/** Port battery: gun ports are child scene components added in the ship Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")

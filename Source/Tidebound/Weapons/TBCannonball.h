@@ -23,7 +23,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCann
  * Ballistic round shot. Spawned by UTBBroadsideComponent with a world-space launch velocity (gun direction x muzzle
  * speed + ship velocity). Gravity, no bounce. Ignores the ship that fired it. Lands in the sea when it dips below the
  * wave surface at its position.
- * T13 hooks hull damage into HandleImpact (UTBHullComponent::ApplyHit); T15 adds splash / splinter feedback.
+ * A hit on an actor with a UTBHullComponent calls its ApplyHit. T15 adds splash / splinter feedback.
  */
 UCLASS()
 class TIDEBOUND_API ATBCannonball : public AActor

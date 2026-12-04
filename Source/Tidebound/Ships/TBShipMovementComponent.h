@@ -52,9 +52,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
 	void SetListRoll(float NewListRollDeg);
 
+	/** Flooding (UTBHullComponent): ship sits ExtraDraftCm lower and its drive and top speed scale by SpeedMultiplier. */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void SetFloodEffects(float ExtraDraftCm, float SpeedMultiplier);
+
+	/** Sinking (UTBHullComponent): extra pitch / roll (degrees) and depth below the floating height (cm). */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void SetSinkPose(float PitchDeg, float RollDeg, float DepthCm);
+
+	/** False while sinking: sail drive, leeway and rudder are ignored and the ship coasts to a stop. */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void SetControlEnabled(bool bEnabled);
+
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	bool IsControlEnabled() const { return bControlEnabled; }
+
+	/** Current sink depth below the floating height, cm. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	float GetSinkDepth() const { return SinkDepth; }
+
+	/** Zero speeds and settle the hull instantly (respawn). */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
+	void ResetMotion();
+
 	/** Current heel + list, degrees. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
-	float GetExtraRoll() const { return HeelRollDeg + ListRollDeg; }
+	float GetExtraRoll() const { return HeelRollDeg + CurrentListRoll; }
 
 	// ---- State ----
 
@@ -129,6 +152,13 @@ private:
 	float YawRateDeg = 0.f;
 	float HeelRollDeg = 0.f;
 	float ListRollDeg = 0.f;
+	float CurrentListRoll = 0.f; // ListRollDeg, smoothed (a new leak on the other side shouldn't snap the hull over)
+	float FloodDraft = 0.f;
+	float FloodSpeedMultiplier = 1.f;
+	float SinkPitch = 0.f;
+	float SinkRoll = 0.f;
+	float SinkDepth = 0.f;
+	bool bControlEnabled = true;
 
 	float CurrentPitch = 0.f;
 	float CurrentWaveRoll = 0.f;

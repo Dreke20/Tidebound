@@ -173,4 +173,37 @@ public:
 	/** Time to repair the worst leak. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Seconds"))
 	float RepairTime = 4.f;
+
+	/** Fraction of speed lost at Flooding = 1 (speed multiplier = 1 - Flooding x FloodSpeedLoss). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", ClampMax = "1"))
+	float FloodSpeedLoss = 0.6f;
+
+	/**
+	 * Water per second the crew pumps out. Not in the original spec: without it flooding never drops, so repairs could
+	 * only slow a sinking. Keep it below LeakRate so one open leak still floods the ship.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0"))
+	float PumpRate = 0.3f;
+
+	/** A hit this close to an existing leak widens it (adds LeakRate) instead of opening a new one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hull", meta = (ClampMin = "0", Units = "Centimeters"))
+	float LeakMergeRadius = 150.f;
+
+	// ---------- Sinking ----------
+
+	/** How long the sink takes once the ship founders (spec: 20-30 s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "1", Units = "Seconds"))
+	float SinkDuration = 25.f;
+
+	/** How far below its floating height the hull ends up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SinkDepth = 1500.f;
+
+	/** Pitch toward the more-flooded end by the end of the sink. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "0", Units = "Degrees"))
+	float SinkPitchDeg = 25.f;
+
+	/** Extra roll toward the more-flooded side by the end of the sink. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "0", Units = "Degrees"))
+	float SinkRollDeg = 35.f;
 };

@@ -5,6 +5,7 @@
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
 #include "World/TBWaterQuery.h"
+#include "Ships/TBHullComponent.h"
 #include "WaterBodyComponent.h"
 #include "Tidebound.h"
 
@@ -122,7 +123,15 @@ void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
 	}
 #endif
 
-	// T13: if Hit.GetActor() has a UTBHullComponent, call ApplyHit(Hit.ImpactPoint, Hit.ImpactNormal, Damage).
+	if (Result == ETBShotResult::HitActor && HasAuthority())
+	{
+		AActor* Struck = Hit.GetActor();
+		UTBHullComponent* Hull = Struck && Struck != FiringShip.Get() ? Struck->FindComponentByClass<UTBHullComponent>() : nullptr;
+		if (Hull)
+		{
+			Hull->ApplyHit(Hit.ImpactPoint, Hit.ImpactNormal, Damage);
+		}
+	}
 	OnImpact.Broadcast(this, Result, Hit);
 
 	if (Result != ETBShotResult::Expired)

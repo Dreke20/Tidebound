@@ -5,6 +5,7 @@
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBRudderComponent.h"
 #include "Ships/TBShipEffectsComponent.h"
+#include "Ships/TBHullComponent.h"
 #include "Ships/TBShipData.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Controller.h"
@@ -26,6 +27,7 @@ ATBShip::ATBShip()
 	Sails = CreateDefaultSubobject<UTBSailComponent>(TEXT("Sails"));
 	Rudder = CreateDefaultSubobject<UTBRudderComponent>(TEXT("Rudder"));
 	Effects = CreateDefaultSubobject<UTBShipEffectsComponent>(TEXT("Effects"));
+	Hull = CreateDefaultSubobject<UTBHullComponent>(TEXT("Hull"));
 
 	PortBroadside = CreateDefaultSubobject<UTBBroadsideComponent>(TEXT("PortBroadside"));
 	PortBroadside->SetupAttachment(HullMesh);
@@ -71,10 +73,29 @@ void ATBShip::PossessedBy(AController* NewController)
 	AimAlpha = 0.f;
 }
 
+bool ATBShip::IsAfloat() const
+{
+	return !Hull || Hull->IsAfloat();
+}
+
 bool ATBShip::FireSide(ETBBroadsideSide InSide)
 {
 	UTBBroadsideComponent* Broadside = GetBroadside(InSide);
-	return HasAuthority() && Broadside && Broadside->Fire();
+	return HasAuthority() && IsAfloat() && Broadside && Broadside->Fire();
+}
+
+bool ATBShip::RepairWorstLeak()
+{
+	return HasAuthority() && Hull && Hull->RepairWorstLeak();
+}
+
+void ATBShip::DebugHullHit(float LocalX, float LocalY, float LocalZ, float Damage)
+{
+	if (Hull)
+	{
+		const FVector Local(LocalX, LocalY, LocalZ);
+		Hull->ApplyHit(GetActorTransform().TransformPosition(Local), GetActorQuat().RotateVector(Local.GetSafeNormal()), Damage);
+	}
 }
 
 UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
@@ -84,6 +105,10 @@ UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
 
 void ATBShip::SetAiming(bool bNewAiming)
 {
+	if (bNewAiming && !IsAfloat())
+	{
+		bNewAiming = false;
+	}
 	if (bNewAiming && !bAiming)
 	{
 		// Aim toward whichever beam the camera is facing: looking right of the bow = starboard.
@@ -143,7 +168,9 @@ void ATBShip::UpdateChaseCamera(float DeltaSeconds)
 	FRotator ArmRot = FQuat::Slerp(ChaseRot.Quaternion(), AimRot.Quaternion(), Blend).Rotator();
 	ArmRot.Roll = 0.f;
 	CameraArm->SetWorldRotation(ArmRot);
-	CameraArm->TargetOffset = FMath::Lerp(ChaseOffset, AimOffset, Blend);
+	// While sinking, hold the camera at the surface instead of following the hull down.
+	const float SinkLift = ShipMovement ? ShipMovement->GetSinkDepth() : 0.f;
+	CameraArm->TargetOffset = FMath::Lerp(ChaseOffset, AimOffset, Blend) + FVector(0.f, 0.f, SinkLift);
 
 	float SpeedFraction = 0.f;
 	if (ShipMovement && ShipData && ShipData->MaxSpeed > 0.f)

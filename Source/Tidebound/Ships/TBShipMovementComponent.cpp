@@ -85,6 +85,45 @@ void UTBShipMovementComponent::SetListRoll(float NewListRollDeg)
 	if (HasMovementAuthority()) { ListRollDeg = NewListRollDeg; }
 }
 
+void UTBShipMovementComponent::SetFloodEffects(float ExtraDraftCm, float SpeedMultiplier)
+{
+	if (HasMovementAuthority())
+	{
+		FloodDraft = FMath::Max(0.f, ExtraDraftCm);
+		FloodSpeedMultiplier = FMath::Clamp(SpeedMultiplier, 0.f, 1.f);
+	}
+}
+
+void UTBShipMovementComponent::SetSinkPose(float PitchDeg, float RollDeg, float DepthCm)
+{
+	if (HasMovementAuthority())
+	{
+		SinkPitch = PitchDeg;
+		SinkRoll = RollDeg;
+		SinkDepth = FMath::Max(0.f, DepthCm);
+	}
+}
+
+void UTBShipMovementComponent::SetControlEnabled(bool bEnabled)
+{
+	if (HasMovementAuthority()) { bControlEnabled = bEnabled; }
+}
+
+void UTBShipMovementComponent::ResetMotion()
+{
+	if (!HasMovementAuthority())
+	{
+		return;
+	}
+	ForwardSpeed = 0.f;
+	SidewaysSpeed = 0.f;
+	CurrentPitch = 0.f;
+	CurrentWaveRoll = 0.f;
+	CurrentListRoll = 0.f;
+	Velocity = FVector::ZeroVector;
+	UpdateComponentVelocity();
+}
+
 float UTBShipMovementComponent::GetWaterHeightAt(const FVector& WorldLocation) const
 {
 	return bUseFlatWater ? FlatWaterZ : TBWater::SampleHeight(WaterBody.Get(), WorldLocation, bUseSimpleWaves, FlatWaterZ);
@@ -149,24 +188,27 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 
 	// 2. Settle hull.
-	const float TargetZ = MeanHeight + Data->DraftOffset;
+	const float TargetZ = MeanHeight + Data->DraftOffset - FloodDraft - SinkDepth;
 	const float NewZ = FMath::FInterpTo(Location.Z, TargetZ, DeltaTime, Data->HeightInterpSpeed);
 	CurrentPitch = FMath::FInterpTo(CurrentPitch, TargetPitch, DeltaTime, Data->TiltInterpSpeed);
 	CurrentWaveRoll = FMath::FInterpTo(CurrentWaveRoll, TargetRoll, DeltaTime, Data->TiltInterpSpeed);
+	CurrentListRoll = FMath::FInterpTo(CurrentListRoll, ListRollDeg, DeltaTime, Data->TiltInterpSpeed * 0.5f);
 
 	// 3. Sail + rudder.
 	const float Mass = FMath::Max(1.f, Data->Mass);
-	const float TotalDrive = DriveForce + DebugDriveForce;
+	// Flooding slows the ship; once it founders (control off) it only coasts.
+	const float TotalDrive = bControlEnabled ? (DriveForce + DebugDriveForce) * FloodSpeedMultiplier : 0.f;
 	ForwardSpeed += (TotalDrive - Data->Drag * ForwardSpeed * FMath::Abs(ForwardSpeed)) / Mass * DeltaTime;
-	ForwardSpeed = FMath::Clamp(ForwardSpeed, 0.f, Data->MaxSpeed); // no reversing under sail
+	ForwardSpeed = FMath::Clamp(ForwardSpeed, 0.f, Data->MaxSpeed * FloodSpeedMultiplier); // no reversing under sail
 
 	SidewaysSpeed *= FMath::Max(0.f, 1.f - Data->KeelGrip * DeltaTime);
-	SidewaysSpeed += LeewayAccel * DeltaTime;
+	SidewaysSpeed += (bControlEnabled ? LeewayAccel : 0.f) * DeltaTime;
 
-	const float NewYaw = Yaw + (YawRateDeg + DebugYawRate) * DeltaTime;
+	const float NewYaw = Yaw + (bControlEnabled ? YawRateDeg + DebugYawRate : 0.f) * DeltaTime;
 
 	// 4. Integrate and sweep.
-	const FRotator NewRotation(CurrentPitch, NewYaw, CurrentWaveRoll + HeelRollDeg + ListRollDeg);
+	const float Heel = bControlEnabled ? HeelRollDeg : 0.f;
+	const FRotator NewRotation(CurrentPitch + SinkPitch, NewYaw, CurrentWaveRoll + Heel + CurrentListRoll + SinkRoll);
 	const FVector Forward = FRotator(0.f, NewYaw, 0.f).Vector();
 	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
 
@@ -174,7 +216,8 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	Delta.Z = NewZ - Location.Z;
 
 	FHitResult Hit;
-	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ true, Hit);
+	// A foundering hull goes straight down: no sweep, so the water body's collision or the sea floor can't hold it up.
+	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ bControlEnabled, Hit);
 	if (Hit.IsValidBlockingHit())
 	{
 		HandleBlockingHit(Hit, Forward, Right);
