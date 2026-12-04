@@ -49,9 +49,10 @@ Crew, melee, interiors and multiplayer are out of scope for Phase 2 even if they
 ## Art direction (short)
 
 Painterly stylized realism. Golden-hour warm light, teal water and shadows. Teal glow = Tidewright magic only; violet = the Drowned Choir.
-Concept keyframes: `Content/Tidebound/Art/Concept/` (`TB_KF06_ship_lineup.png` is the canonical ship design reference).
-Phase 1 uses greybox meshes only — no final art.
+The full concept-art set (KF01–KF14) lives outside the repo at `../ConceptArt`. Before modeling, texturing, lighting, or making UI, check the relevant sheet in the **Concept art reference index** in `docs/Asset_Sourcing.md`; match `TB_KF01_master.png` as the master style, and do not copy the listed deviations.
+Playable maps still use greybox meshes — no final art until Dreke says otherwise.
 
 ## Asset sourcing
 
 Free assets or ones we create only — never paid, subscribed, or trialled. Full instructions: `docs/Asset_Sourcing.md`. Log every sourced asset in `docs/Asset_Licenses.md`. Do not let art sourcing derail the current phase; keep playable meshes greybox until Dreke says otherwise.
+Concept art for style, ships, factions, materials, lighting, and HUD is indexed in `docs/Asset_Sourcing.md` under **Concept art reference index** (files at `../ConceptArt`, not in the repo).

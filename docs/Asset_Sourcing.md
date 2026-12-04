@@ -3,7 +3,7 @@
 Instructions for finding, licensing, adapting and importing 3D assets and textures into the Tidebound Unreal Engine 5.8 project on RodPc.
 
 **Project root:** `C:\Users\dreke\OneDrive\Desktop\Game\Tidebound\Tidebound`  
-**Concept art (visual targets):** `C:\Users\dreke\OneDrive\Desktop\Game\Tidebound\ConceptArt\` (`TB_KF01`–`TB_KF08`, plus `Tidebound_concept_prompts.txt`). Copies also live under `Content/Tidebound/Art/Concept/`.  
+**Concept art (visual targets):** the complete set lives **outside this repo** at `C:\Users\dreke\OneDrive\Desktop\Game\Tidebound\ConceptArt\` (from the project root: `..\ConceptArt`). That folder has KF01–KF14 plus `Tidebound_concept_prompts.txt`. Do not copy those PNGs into the repo or commit them unless Dreke asks — they are large binaries. `Content/Tidebound/Art/Concept/` currently has copies of KF01–KF08 only. Treat `..\ConceptArt` as the source of truth. See the Concept art reference index below.  
 **License log:** `docs/Asset_Licenses.md` — add a row for every sourced asset before it is imported into `Content/`.
 
 ## Scope vs. the current phase
@@ -52,6 +52,50 @@ Painterly stylized realism, Age-of-Sail fantasy, 17th century. Bold readable sil
 - Drowned Choir: `TB_KF08_drowned_choir.png`
 
 No text, logos, or modern objects on in-game meshes.
+
+## Concept art reference index
+
+The complete keyframe set is **outside this repo**. Do not copy these PNGs into `Content/` or commit them unless Dreke asks.
+
+- Absolute: `C:\Users\dreke\OneDrive\Desktop\Game\Tidebound\ConceptArt\`
+- From the project root: `..\ConceptArt\` (this path resolves)
+
+**Rule:** before modeling, texturing, lighting, or making UI, open the relevant sheet below and work from it. Match `TB_KF01_master.png` as the master style (painterly stylized realism, golden-hour warm key light, cool teal shadows, light sea haze). Do not copy the deviations listed after the file table.
+
+### Files
+
+| File | What it defines |
+|---|---|
+| `TB_KF01_master.png` | Master style and world/lighting key: a weathered sloop at golden hour sailing past a drifting island of spiral-carved Tidewright ruins with teal tide-glass glow. Bold readable silhouettes, slightly exaggerated proportions, broad hand-painted textures. Use this for overall look. |
+| `TB_KF02_meridian_wall.png` | Meridian Wall location and storm mood: a colony fleet on open ocean sailing toward an endless ring of storm clouds and lightning, high-contrast storm light with gold breaking under the squall. Canonical Wall shot. |
+| `TB_KF02_meridian_wall_prev_close.png` | Earlier, closer take of the Wall. Not the canonical composition — use `TB_KF02_meridian_wall.png` instead. |
+| `TB_KF03_wreckfall.png` | Wreckfall location mood: a castaway camp built from ship wreckage on the beach of a slowly sinking island (lean-to, fire pit, salvaged crates, broken mast). |
+| `TB_KF04_lighting_ref.png` | Tidewright ruin lighting study: medium-dark teal interior, not pitch black. Use for how ruin light should read; the canonical space is `TB_KF04_tidewright_ruin_v3.png`. |
+| `TB_KF04_tidewright_ruin_v3.png` | Canonical Tidewright ruin interior: spiral-carved verdigris stone, shallow water on the floor, a glowing teal tide-glass crystal as the only magical light. |
+| `TB_KF05_port_meridian.png` | Port Meridian location mood: colonial harbor with timber docks on piles, warehouses and steep-roof timber houses, moored ships, and a stone lighthouse on a rocky point, warm late-day light. |
+| `TB_KF06_ship_lineup.png` | Ship class design sheet: sloop, brig, frigate, and ship of the line in side profile on parchment, same scale. Use for class silhouettes and relative size. |
+| `TB_KF06b_ship_of_the_line.png` | Close design sheet for the ship of the line: three gun-port rows and a tall gilded stern. |
+| `TB_KF07_faction_flags.png` | Faction flags and colors: Gilded Charter (deep navy, gold scale, gold border), Ironcrown Admiralty (crimson, iron-grey crown over crossed anchors), Ashen Pilgrims (ash-white, ochre spiral sun), Free Captains (tar-black, faded orange broken chain, ragged edges). Use for flags, sail trim, and clothing accent colors. |
+| `TB_KF08_drowned_choir.png` | Drowned Choir location mood: a whale graveyard of barnacled bones in dark water, violet bioluminescence from below, a lone ship with a warm lantern. Violet replaces golden light here; no teal magic. |
+| `TB_KF09_deck_props.png` | Deck props sheet: carriage cannon, small bronze swivel cannon on a pintle mount, powder barrels, crates, coiled tarred rope and rigging blocks, lanterns hanging from brackets, ship's wheel, anchor, and a vertical capstan with walk-around bars. Neutral parchment ground, clear silhouettes. |
+| `TB_KF10_faction_crew_lineup.png` | Faction crew lineup: a captain and a crew member for each of the four factions, full body, front view, with matching flags and period 17th-century clothing. |
+| `TB_KF11_material_swatches.png` | Material swatches: weathered ship planks, painted navy hull wood with gold trim, tarred rope, iron and bronze, clean and worn sailcloth, Tidewright stone with moss and a current spiral, sand, open-sea water, and clear turquoise shallows over a sandy bottom. |
+| `TB_KF12_palette_lighting_key.png` | Color palette and lighting key: a thumbnail plus color chips for open sea, Port Meridian, Meridian Wall, Tidewright ruin, and Drowned Choir. Use for per-location palettes and lighting mood. |
+| `TB_KF13_weather_time_strip.png` | Weather and time-of-day strip: the same sloop and sea at dawn, noon, golden hour, storm, fog, and night. Use for lighting and sky moods (see deviations for the storm sea). |
+| `TB_KF14_hud_ui_mockup.png` | In-game sailing HUD mockup, parchment and engraved-brass style: sail level (furled / half / full), wind indicator, hull health as a period gauge, port and starboard broadside reload, a compass with a wind arrow and correct N/E/S/W, and a minimap with a separate player-ship icon plus a small WIND badge. |
+| `Tidebound_concept_prompts.txt` | Source prompts used to generate KF01–KF08, including the shared style block. Useful for wording, not a substitute for the finished sheets. |
+
+### Deviations (do not copy)
+
+- **KF02 prev_close:** discarded closer crop. Use `TB_KF02_meridian_wall.png` for the Wall — open ocean, fleet, and the storm ring, with no invented coastline.
+- **KF06 sloop:** the lineup sloop is not true gaff-rigged. Do not copy that rig. Build a correct gaff / fore-and-aft sloop consistent with Age-of-Sail practice and the KF01 sloop silhouette.
+- **KF06b:** do not copy the extra bow carving. Keep the three gun-port rows and the tall gilded stern.
+- **KF09:** when modeling the capstan, use long, even walk-around push bars (the nearer bars in the sheet look slightly short from perspective). The swivel gun is a small bronze cannon on a pintle/yoke, not a pistol-stock firearm.
+- **KF10 faces:** too portrait-realistic. Stylize toward the KF01 world — slightly exaggerated features, bigger noses and jaws, simplified planes, painterly, not photoreal or pore-level skin. Keep the four canon factions, colors, flags, and period clothing.
+- **KF11 shallows tile:** a bit more photographic than the neighboring swatches. Still use it for color and for “clear turquoise over a sandy bottom, no shoreline,” but paint toward the hand-painted look.
+- **KF12:** the “cool caustic water highlights” chip reads more as a medium green than a bright caustic. Prefer pale cyan-white caustics in-engine. Trust the other chips and the five location thumbnails for lighting moods.
+- **KF13 storm waves:** too calm for a squall — do not copy that sea state. The six lighting moods and the repeated sloop are the target; noon mid-sky still leans a bit gold with a faint leftover glow left of the sail (use a clear noon sky instead). Fog is a bit flat. The night lantern is a simple orb, so design a proper stern lantern.
+- **KF14:** use the parchment/brass HUD layout, not a modern green-and-red health bar; the hull meter should stay a period instrument. Keep the WIND badge readable even though it is small on the sheet.
 
 ## Adaptation bar (every sourced asset)
 
