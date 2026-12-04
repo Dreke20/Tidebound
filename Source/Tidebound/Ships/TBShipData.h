@@ -322,9 +322,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", ClampMax = "1"))
 	float LashedBobScale = 0.3f;
 
-	/** Hull-local X of the gangway centre (the gap in the rails). Lashed ships line their gangways up. */
+	/** Hull-local X of the gangway centre (the gap in the rails; forward of the mast, clear of the sail). Lashed ships line their gangways up. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (Units = "Centimeters"))
-	float GangwayX = -100.f;
+	float GangwayX = 230.f;
 
 	/** Hull-local half-beam at the outside of the rails, at the gangway. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))

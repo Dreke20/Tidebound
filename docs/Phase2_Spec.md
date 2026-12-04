@@ -55,7 +55,7 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 
 - **`BP_Ship_Sloop`:**
   - Deck collision on top of the hull (a simple box/convex child mesh, `BlockAll`, walkable).
-  - Rails about 1 m high along both sides, with a 2 m gangway gap amidships on each side.
+  - Rails about 1 m high along both sides, with a 2 m gangway gap on each side, forward of the mast (hull-local X 230; moved from X -100 after T8 because the sail and boom hung over the old gap and blocked the view across).
   - Mast and boom collision.
   - Helm (a wheel placeholder: cylinder + post) near the stern on the centreline.
   - A boarding net (climb point) on each side under the gangway gap.
@@ -154,7 +154,7 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 `WalkSpeed, SprintSpeed, JumpZVelocity, AirControl, StayBasedInAirHeight, LeaveShipGraceTime, EyeHeight, ThirdPersonArmLength, ViewBlendTime, InteractRange, EnterWaterDepth, SwimDepth, SwimSpeed, SwimHeightInterpSpeed, ClimbTime, StrandedDistance, StrandedTime, HelmViewBlendTime`.
 
 Added to `UTBShipData` (boarding is per ship class):
-`GrappleRange, GrappleMaxRelativeSpeed, GrappleMaxHeadingDeg, PullTime, BoardingGap, GrappleBreakDistance, LashedBobScale, UnmannedRudderReturnSpeed`, plus the hull geometry the lashed pose needs: `GangwayX` (hull-local gangway centre) and `RailHalfBeam` (hull-local half-beam outside the rails), both scaled by the ship actor's scale (added at T7).
+`GrappleRange, GrappleMaxRelativeSpeed, GrappleMaxHeadingDeg, PullTime, BoardingGap, GrappleBreakDistance, LashedBobScale, UnmannedRudderReturnSpeed`, plus the hull geometry the lashed pose needs: `GangwayX` (hull-local gangway centre, 230 on both ships) and `RailHalfBeam` (hull-local half-beam outside the rails), both scaled by the ship actor's scale (added at T7).
 
 The same rule as Phase 1 applies: every tuning number is a UPROPERTY or lives in a data asset.
 

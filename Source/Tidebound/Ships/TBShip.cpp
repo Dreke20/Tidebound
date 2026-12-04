@@ -47,25 +47,25 @@ ATBShip::ATBShip()
 	Helm = CreateDefaultSubobject<UTBHelmComponent>(TEXT("Helm"));
 	Helm->SetupAttachment(HullMesh);
 
-	// Boarding nets, one each side under the gangway (hull-local; each ship Blueprint can move them).
+	// Boarding nets, one each side under the gangway, forward of the mast (hull-local; each ship Blueprint can move them).
 	ClimbPort = CreateDefaultSubobject<UTBClimbPointComponent>(TEXT("ClimbPort"));
 	ClimbPort->SetupAttachment(HullMesh);
-	ClimbPort->SetRelativeLocation(FVector(-100.0, -185.0, 60.0));
-	ClimbPort->DeckPoint = FVector2D(-100.0, -120.0);
+	ClimbPort->SetRelativeLocation(FVector(230.0, -185.0, 60.0));
+	ClimbPort->DeckPoint = FVector2D(230.0, -120.0);
 	ClimbStarboard = CreateDefaultSubobject<UTBClimbPointComponent>(TEXT("ClimbStarboard"));
 	ClimbStarboard->SetupAttachment(HullMesh);
-	ClimbStarboard->SetRelativeLocation(FVector(-100.0, 185.0, 60.0));
-	ClimbStarboard->DeckPoint = FVector2D(-100.0, 120.0);
+	ClimbStarboard->SetRelativeLocation(FVector(230.0, 185.0, 60.0));
+	ClimbStarboard->DeckPoint = FVector2D(230.0, 120.0);
 
 	// Grapple points on the rail posts at the aft end of each gangway (the sloop's; BP_Ship_Target moves them).
 	GrapplePort = CreateDefaultSubobject<UTBGrappleComponent>(TEXT("GrapplePort"));
 	GrapplePort->SetupAttachment(HullMesh);
 	GrapplePort->Side = ETBBroadsideSide::Port;
-	GrapplePort->SetRelativeLocation(FVector(-212.0, -195.0, 298.0));
+	GrapplePort->SetRelativeLocation(FVector(118.0, -195.0, 298.0));
 	GrappleStarboard = CreateDefaultSubobject<UTBGrappleComponent>(TEXT("GrappleStarboard"));
 	GrappleStarboard->SetupAttachment(HullMesh);
 	GrappleStarboard->Side = ETBBroadsideSide::Starboard;
-	GrappleStarboard->SetRelativeLocation(FVector(-212.0, 195.0, 298.0));
+	GrappleStarboard->SetRelativeLocation(FVector(118.0, 195.0, 298.0));
 
 	Lash = CreateDefaultSubobject<UTBShipLashComponent>(TEXT("Lash"));
 
