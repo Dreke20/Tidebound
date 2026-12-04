@@ -16,6 +16,15 @@ namespace
 		return FTransform(Actor->GetActorQuat(), Actor->GetActorLocation());
 	}
 
+	/**
+	 * Heading frame: location and yaw only. The follower is held in the leader's heading frame, not its full frame:
+	 * with roll in it, the leader's heel would lever a ship 6 m alongside up and down by a metre.
+	 */
+	FTransform HeadingFrame(const AActor* Actor)
+	{
+		return FTransform(FRotator(0.0, Actor->GetActorRotation().Yaw, 0.0), Actor->GetActorLocation());
+	}
+
 	bool IsPlayerHelmed(const ATBShip* Ship)
 	{
 		const AController* Controller = Ship ? Ship->GetController() : nullptr;
@@ -95,14 +104,15 @@ bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, 
 	const UTBShipData* FollowerData = Follower->GetShipData();
 
 	// Lashed pose, in the leader's frame: alongside on the side the follower is on, parallel or anti-parallel (whichever
-	// is nearer), the rails BoardingGap apart and the gangways lined up. Height stays as it was (ships float at their own draft).
-	const FTransform Start = RigidTransform(Follower).GetRelativeTransform(RigidTransform(Leader));
+	// is nearer), the rails BoardingGap apart and the gangways lined up. Only XY and yaw are held: each hull floats on its own.
+	FTransform Start = HeadingFrame(Follower).GetRelativeTransform(HeadingFrame(Leader));
+	Start.SetLocation(FVector(Start.GetLocation().X, Start.GetLocation().Y, 0.0));
 	const double Dir = FMath::Abs(FMath::FindDeltaAngleDegrees(Leader->GetActorRotation().Yaw, Follower->GetActorRotation().Yaw)) <= 90.f ? 1.0 : -1.0;
 	const double Side = Start.GetLocation().Y >= 0.0 ? 1.0 : -1.0;
 	const FVector LeaderScale = Leader->GetActorScale3D();
 	const FVector FollowerScale = Follower->GetActorScale3D();
 	const double Beam = LeaderData->RailHalfBeam * LeaderScale.Y + ThrowerData->BoardingGap + FollowerData->RailHalfBeam * FollowerScale.Y;
-	const FVector TargetLocation(LeaderData->GangwayX * LeaderScale.X - Dir * FollowerData->GangwayX * FollowerScale.X, Side * Beam, Start.GetLocation().Z);
+	const FVector TargetLocation(LeaderData->GangwayX * LeaderScale.X - Dir * FollowerData->GangwayX * FollowerScale.X, Side * Beam, 0.0);
 
 	ThrowerLash->RelStart = Start;
 	ThrowerLash->RelTarget = FTransform(FRotator(0.0, Dir > 0.0 ? 0.0 : 180.0, 0.0), TargetLocation);
@@ -209,7 +219,7 @@ bool UTBShipLashComponent::GetFollowTransform(FTransform& OutTransform) const
 	}
 	FTransform Rel;
 	Rel.Blend(PairOwner->RelStart, PairOwner->RelTarget, FMath::SmoothStep(0.f, 1.f, PairOwner->PullAlpha));
-	OutTransform = Rel * RigidTransform(Leader);
+	OutTransform = Rel * HeadingFrame(Leader);
 	return true;
 }
 

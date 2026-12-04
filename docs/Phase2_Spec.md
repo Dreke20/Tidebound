@@ -136,10 +136,10 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 ### 7.2 Lashed
 - **Leader and follower:**
   - The follower's movement component stops integrating and sets its transform to the leader's transform times the stored relative offset.
-  - Its wave sampling still adds a small relative bob (`LashedBobScale` ≈ 0.3), so the pair doesn't look welded. (T7: the follower's height, pitch and roll are blended 30% toward its own wave pose; its XY and yaw stay rigid.)
+  - Its wave sampling still adds a small relative bob (`LashedBobScale` ≈ 0.3), so the pair doesn't look welded. (Changed at T8: the follower holds XY and yaw in the leader's *heading* frame and floats on its own: own pitch and roll, and a height that follows a wave height 30% its own and 70% the leader's. Holding it in the leader's full frame levered it up and down by up to a metre when the leader heeled.)
   - The leader is the ship with a player helmsman, or else the grappling ship.
   - Lashed ships' sweeps ignore each other.
-- **Crossing:** walk through both gangway gaps and step or jump the 1.5 m gap. Optional, decided at T8: a plank is spawned across the gap (simple box, walkable).
+- **Crossing:** walk through both gangway gaps and step or jump the 1.5 m gap. Decided at T8: no plank (§13.5).
 - **Cutting free:** "E  Cut lines" at either grapple point, or automatically when either ship starts sinking or the lines are stretched past `GrappleBreakDistance` (≈ 30 m). A cut can happen during the pull, before the ships reach the lashed pose.
 
 ### 7.3 Taking a ship
@@ -197,7 +197,7 @@ New `IMC_OnFoot` (active while possessing the character):
 - [x] T6 Overboard: water entry, custom swim mode, splash, boarding nets, stranded respawn. A helmsman is put on foot when the ship starts sinking.
 - [x] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
 - [x] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.
-- [ ] T8 Crossing between lashed decks; decide on the plank.
+- [x] T8 Crossing between lashed decks; decide on the plank.
 - [ ] T9 Taking a ship: take the enemy helm, remove its AI, sail it away, home-ship switch. `tb.Grapple` debug (instantly lash to the nearest ship).
 - [ ] T10 Edge cases: sinking while lashed or with people aboard; leaving the helm while aiming; ships colliding while lashed. On-foot HUD strip and "Lashed" line. Move remaining magic numbers into data. Console: `tb.TeleportAboard` (put the character on the nearest ship's deck).
 - [ ] **GATE: stop. Rod and a friend play for 10 minutes.**
@@ -228,3 +228,4 @@ New `IMC_OnFoot` (active while possessing the character):
 2. **Grappling needs only range, low relative speed and a matching heading.** The gate is about boarding working and feeling good. Making the target earn it (crippled hull, shot sails) is a combat-balance question for later and goes in `docs/Phase2_Ideas.md`.
 3. **The rudder recentres when you leave the helm.** Releasing A/D already centres the rudder (`ATBShipPlayerController::OnRudderReleased`). Holding the last setting would almost always mean "centred" anyway, while recentring is simple and predictable. Lashing the wheel to hold a turn is a Phase 2 idea for later.
 4. **Keep the 12 m sloop.** It is meant to be the smallest hull in the ship lineup (`TB_KF06_ship_lineup.png`). T2 has to leave a clear walkway at least 1.2 m wide on both sides of the mast and around the helm. Widen the greybox beam only if that fails; the walk test in T3 is the judge.
+5. **No boarding plank (T8).** The target's deck sits about 65 cm above the sloop's (the target hull is 1.4x). Tested lashed and sailing at about 10 m/s, at 60 fps: a running (sprint) jump crossed 8 of 8 times both ways; a walking jump crossed down to the sloop every time but up to the target only about half the time (once into the sea, once back onto the sloop). Falling in has a way back (the boarding nets), and the leap is part of the fun. If walking jumps up feel bad in the gate playtest, add the plank (see `docs/Phase2_Ideas.md`).

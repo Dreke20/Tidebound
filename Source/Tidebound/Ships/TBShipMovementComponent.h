@@ -87,6 +87,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
 	float GetSidewaysSpeed() const { return SidewaysSpeed; }
 
+	/** Mean sea height under the sample points, as sampled this tick (cm). */
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	float GetMeanWaveHeight() const { return LastMeanWaveHeight; }
+
 	/** Fired on a blocking hit while moving. ImpactSpeed (m/s) is the speed into the surface; used for ramming later. */
 	UPROPERTY(BlueprintAssignable, Category = "Ship|Movement")
 	FTBShipCollisionSignature OnShipCollision;
@@ -144,8 +148,10 @@ private:
 
 	void HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right);
 
-	/** Lashed follower: move to Follow (the leader's offset), blended toward this ship's own wave pose. */
-	void TickFollower(const FTransform& Follow, float OwnTargetZ, float DeltaTime);
+	/** Lashed follower: XY and yaw from Follow (the leader's heading frame), floating toward TargetZ with its own pitch and roll. */
+	void TickFollower(const FTransform& Follow, float TargetZ, float DeltaTime);
+
+	float LastMeanWaveHeight = 0.f;
 
 	float ForwardSpeed = 0.f;  // m/s
 	float SidewaysSpeed = 0.f; // m/s, + = starboard

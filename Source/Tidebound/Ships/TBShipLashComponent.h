@@ -58,7 +58,7 @@ public:
 	/** The side of this ship that faces its partner. */
 	ETBBroadsideSide GetFacingSide() const { return FacingSide; }
 
-	/** Follower only: where the hull should be this tick (no scale; before its own wave bob). False if not following. */
+	/** Follower only: where the hull should be this tick. Only XY and yaw are meant (heading frame); height, pitch and roll are its own. */
 	bool GetFollowTransform(FTransform& OutTransform) const;
 
 	// ---- Lines (greybox cables between the grapple points; cosmetic) ----

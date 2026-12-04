@@ -221,10 +221,13 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	// Lashed follower (spec 7.2): carried by the leader, keeping a share of its own wave motion.
 	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
 	const UTBShipLashComponent* Lash = Ship ? Ship->GetLash() : nullptr;
+	LastMeanWaveHeight = MeanHeight;
 	FTransform Follow;
 	if (Lash && Lash->GetFollowTransform(Follow))
 	{
-		TickFollower(Follow, TargetZ, DeltaTime);
+		const UTBShipMovementComponent* LeaderMove = Lash->GetPartner() ? Lash->GetPartner()->GetShipMovement() : nullptr;
+		const float LeaderMean = LeaderMove ? LeaderMove->GetMeanWaveHeight() : MeanHeight;
+		TickFollower(Follow, TargetZ + (1.f - Data->LashedBobScale) * (LeaderMean - MeanHeight), DeltaTime);
 		return;
 	}
 
@@ -286,18 +289,15 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 }
 
-void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float OwnTargetZ, float DeltaTime)
+void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float TargetZ, float DeltaTime)
 {
 	const UTBShipData* Data = GetShipData();
-	const float Bob = Data ? Data->LashedBobScale : 0.f;
 	const FVector OldLocation = UpdatedComponent->GetComponentLocation();
 
-	// Rigid offset from the leader, blended toward the ship's own wave pose by LashedBobScale. Yaw and XY stay rigid.
+	// XY and yaw from the leader's heading frame; height, pitch and roll are this hull's own (it floats on its own waves).
 	FVector NewLocation = Follow.GetLocation();
-	NewLocation.Z = FMath::Lerp(NewLocation.Z, static_cast<double>(OwnTargetZ), static_cast<double>(Bob));
-	const FRotator Rigid = Follow.Rotator();
-	const FRotator NewRotation(FMath::Lerp(Rigid.Pitch, static_cast<double>(CurrentPitch + SinkPitch), static_cast<double>(Bob)), Rigid.Yaw,
-		FMath::Lerp(Rigid.Roll, static_cast<double>(CurrentWaveRoll + CurrentListRoll + SinkRoll), static_cast<double>(Bob)));
+	NewLocation.Z = FMath::FInterpTo(OldLocation.Z, static_cast<double>(TargetZ), static_cast<double>(DeltaTime), static_cast<double>(Data ? Data->HeightInterpSpeed : 3.f));
+	const FRotator NewRotation(CurrentPitch + SinkPitch, Follow.Rotator().Yaw, CurrentWaveRoll + CurrentListRoll + SinkRoll);
 
 	// No sweep: the follower goes where the lines hold it (the leader's sweep stops the pair).
 	FHitResult Hit;

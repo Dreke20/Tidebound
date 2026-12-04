@@ -314,7 +314,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", Units = "Centimeters"))
 	float GrappleBreakDistance = 3000.f;
 
-	/** Share of its own wave motion (height, pitch, roll) a lashed follower keeps, so the pair doesn't look welded. */
+	/**
+	 * A lashed follower holds its place and heading beside the leader but floats on its own: pitch and roll are always its
+	 * own. For height it follows a wave height this share its own and the rest the leader's, so the pair doesn't look welded
+	 * while the decks stay close to level with each other (0 = same heave as the leader, 1 = fully independent).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boarding", meta = (ClampMin = "0", ClampMax = "1"))
 	float LashedBobScale = 0.3f;
 
