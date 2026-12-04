@@ -1,0 +1,81 @@
+#pragma once
+
+#include "CoreMinimal.h"
+// UE 5.8's ACharacter overrides APawn::GetMovementBase, which 5.8 itself deprecates (C4996 in Character.h); not our code.
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#include "GameFramework/Character.h"
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
+#include "TBCharacter.generated.h"
+
+class UCameraComponent;
+class USpringArmComponent;
+class UStaticMeshComponent;
+class UTBCharacterData;
+class UTBCharacterMovementComponent;
+
+/**
+ * The player on foot (Phase 2). Walks decks, later takes helms, swims and boards.
+ * One camera on a spring arm from eye height: arm length 0 = first person, ThirdPersonArmLength = third person,
+ * blended by ToggleView. The greybox body (BodyMesh + HeadMesh, set in BP_TBCharacter) is hidden from its owner
+ * in first person. Input arrives as commands from ATBShipPlayerController.
+ */
+UCLASS()
+class TIDEBOUND_API ATBCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ATBCharacter(const FObjectInitializer& ObjectInitializer);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	// ---- Commands (from the player controller) ----
+
+	/** X = right, Y = forward, relative to where the camera looks (yaw only). */
+	UFUNCTION(BlueprintCallable, Category = "Character")
+	void MoveInput(FVector2D Input);
+
+	/** X = yaw, Y = pitch, in degrees. */
+	UFUNCTION(BlueprintCallable, Category = "Character")
+	void LookInput(FVector2D Input);
+
+	UFUNCTION(BlueprintCallable, Category = "Character")
+	void SetSprinting(bool bNewSprinting);
+
+	/** Switch between first and third person (blended). */
+	UFUNCTION(BlueprintCallable, Category = "Character|Camera")
+	void ToggleView();
+
+	UFUNCTION(BlueprintPure, Category = "Character|Camera")
+	bool IsThirdPerson() const { return bThirdPerson; }
+
+	UTBCharacterMovementComponent* GetTBMovement() const;
+	const UTBCharacterData* GetCharacterData() const { return CharacterData; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	/** On-foot tuning. BP_TBCharacter -> DA_Character_Player. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UTBCharacterData> CharacterData;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character|Camera")
+	TObjectPtr<USpringArmComponent> CameraArm;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character|Camera")
+	TObjectPtr<UCameraComponent> Camera;
+
+	/** Greybox body (meshes set in the Blueprint). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UStaticMeshComponent> BodyMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UStaticMeshComponent> HeadMesh;
+
+private:
+	void UpdateCamera(float DeltaSeconds);
+
+	bool bThirdPerson = false;
+	float ViewAlpha = 0.f; // 0 = first person, 1 = third person (linear; eased when applied)
+	bool bBodyHidden = false;
+};

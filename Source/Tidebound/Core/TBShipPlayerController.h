@@ -9,10 +9,13 @@ class UInputMappingContext;
 struct FInputActionValue;
 class ATBShip;
 class UTBShipHUDWidget;
+class ATBCharacter;
 
 /**
- * Translates Enhanced Input into ship component commands (StepSail, SetRudder, look).
- * Assets are assigned in BP_ShipPlayerController: IMC_Ship and the IA_ actions.
+ * Translates Enhanced Input into commands on whatever the player possesses:
+ * - a ship (IMC_Ship): StepSail, SetRudder, aim, fire, repair, camera orbit;
+ * - the on-foot character (IMC_OnFoot, Phase 2): move, look, jump, sprint, view toggle.
+ * The active mapping context follows possession. Assets are assigned in BP_ShipPlayerController.
  */
 UCLASS()
 class TIDEBOUND_API ATBShipPlayerController : public APlayerController
@@ -28,6 +31,25 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> ShipMappingContext;
+
+	/** Active while possessing the on-foot character. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputMappingContext> OnFootMappingContext;
+
+	/** Axis2D: X = right, Y = forward (WASD, left stick). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> JumpAction;
+
+	/** Hold to sprint (Left Shift, left stick click). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> SprintAction;
+
+	/** First / third person (V, right stick click). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> ToggleViewAction;
 
 	/** Axis1D: -1 port .. +1 starboard (A / D, left stick X). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
@@ -80,6 +102,19 @@ protected:
 
 private:
 	ATBShip* GetShip() const;
+	ATBCharacter* GetCharacter() const;
+
+	/** Swap IMC_Ship / IMC_OnFoot to match the possessed pawn. */
+	UFUNCTION()
+	void HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn);
+	void ApplyMappingContexts();
+
+	void OnMove(const FInputActionValue& Value);
+	void OnJumpStarted(const FInputActionValue& Value);
+	void OnJumpCompleted(const FInputActionValue& Value);
+	void OnSprintStarted(const FInputActionValue& Value);
+	void OnSprintCompleted(const FInputActionValue& Value);
+	void OnToggleView(const FInputActionValue& Value);
 
 	void OnRudder(const FInputActionValue& Value);
 	void OnRudderReleased(const FInputActionValue& Value);

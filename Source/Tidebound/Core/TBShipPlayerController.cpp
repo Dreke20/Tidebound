@@ -1,5 +1,6 @@
 #include "Core/TBShipPlayerController.h"
 #include "Ships/TBShip.h"
+#include "Characters/TBCharacter.h"
 #include "Ships/TBRudderComponent.h"
 #include "Ships/TBSailComponent.h"
 #include "EnhancedInputComponent.h"
@@ -19,17 +20,12 @@ void ATBShipPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	if (!ShipMappingContext || !OnFootMappingContext)
 	{
-		if (ShipMappingContext)
-		{
-			Subsystem->AddMappingContext(ShipMappingContext, 0);
-		}
-		else
-		{
-			UE_LOG(LogTidebound, Warning, TEXT("%s: ShipMappingContext not set - use BP_ShipPlayerController."), *GetName());
-		}
+		UE_LOG(LogTidebound, Warning, TEXT("%s: ShipMappingContext / OnFootMappingContext not set - use BP_ShipPlayerController."), *GetName());
 	}
+	OnPossessedPawnChanged.AddUniqueDynamic(this, &ATBShipPlayerController::HandlePossessedPawnChanged);
+	ApplyMappingContexts();
 
 	SetInputMode(FInputModeGameOnly());
 
@@ -89,6 +85,105 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(RepairAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnRepair);
 	}
+
+	// On foot. Only IMC_OnFoot maps these, so they never fire at the helm.
+	if (MoveAction)
+	{
+		EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnMove);
+	}
+	if (JumpAction)
+	{
+		EIC->BindAction(JumpAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnJumpStarted);
+		EIC->BindAction(JumpAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnJumpCompleted);
+	}
+	if (SprintAction)
+	{
+		EIC->BindAction(SprintAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnSprintStarted);
+		EIC->BindAction(SprintAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnSprintCompleted);
+		EIC->BindAction(SprintAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnSprintCompleted);
+	}
+	if (ToggleViewAction)
+	{
+		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
+	}
+}
+
+void ATBShipPlayerController::HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn)
+{
+	ApplyMappingContexts();
+}
+
+void ATBShipPlayerController::ApplyMappingContexts()
+{
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = IsLocalController() ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()) : nullptr;
+	if (!Subsystem)
+	{
+		return;
+	}
+	const bool bOnFoot = GetCharacter() != nullptr;
+	UInputMappingContext* Wanted = bOnFoot ? OnFootMappingContext.Get() : ShipMappingContext.Get();
+	UInputMappingContext* Other = bOnFoot ? ShipMappingContext.Get() : OnFootMappingContext.Get();
+	if (Other)
+	{
+		Subsystem->RemoveMappingContext(Other);
+	}
+	if (Wanted && !Subsystem->HasMappingContext(Wanted))
+	{
+		Subsystem->AddMappingContext(Wanted, 0);
+	}
+}
+
+ATBCharacter* ATBShipPlayerController::GetCharacter() const
+{
+	return Cast<ATBCharacter>(GetPawn());
+}
+
+void ATBShipPlayerController::OnMove(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->MoveInput(Value.Get<FVector2D>());
+	}
+}
+
+void ATBShipPlayerController::OnJumpStarted(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->Jump();
+	}
+}
+
+void ATBShipPlayerController::OnJumpCompleted(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->StopJumping();
+	}
+}
+
+void ATBShipPlayerController::OnSprintStarted(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->SetSprinting(true);
+	}
+}
+
+void ATBShipPlayerController::OnSprintCompleted(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->SetSprinting(false);
+	}
+}
+
+void ATBShipPlayerController::OnToggleView(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->ToggleView();
+	}
 }
 
 ATBShip* ATBShipPlayerController::GetShip() const
@@ -131,7 +226,8 @@ void ATBShipPlayerController::OnSailDown(const FInputActionValue& Value)
 void ATBShipPlayerController::OnLook(const FInputActionValue& Value)
 {
 	ATBShip* Ship = GetShip();
-	if (!Ship)
+	ATBCharacter* Char = GetCharacter();
+	if (!Ship && !Char)
 	{
 		return;
 	}
@@ -145,7 +241,14 @@ void ATBShipPlayerController::OnLook(const FInputActionValue& Value)
 		Look *= GamepadLookRate * GetWorld()->GetDeltaSeconds();
 	}
 
-	Ship->AddLookInput(Look);
+	if (Ship)
+	{
+		Ship->AddLookInput(Look);
+	}
+	else
+	{
+		Char->LookInput(Look);
+	}
 }
 
 void ATBShipPlayerController::OnAimStarted(const FInputActionValue& Value)

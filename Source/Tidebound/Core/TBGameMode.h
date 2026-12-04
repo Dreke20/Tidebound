@@ -5,10 +5,14 @@
 #include "TBGameMode.generated.h"
 
 class ATBShip;
+class ATBCharacter;
 
 /**
- * Phase 1 game mode: spawns the player sloop with the ship player controller.
- * Console: `tb.SpawnTarget [metres]` spawns TargetShipClass abeam of the player (starboard side).
+ * Spawns the player sloop with the ship player controller.
+ * Console:
+ * - `tb.SpawnTarget [metres]` spawns TargetShipClass abeam of the player (starboard side).
+ * - `tb.OnFoot` (Phase 2 test, until T5's helm): leave the ship as the on-foot character at the actor tagged
+ *   OnFootStartTag (else beside the ship); run it again to return to the ship.
  */
 UCLASS()
 class TIDEBOUND_API ATBGameMode : public AGameModeBase
@@ -26,7 +30,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
 	TSubclassOf<ATBShip> TargetShipClass;
 
+	/** Test: toggle between the ship and an on-foot character (tb.OnFoot). Returns the pawn now possessed. */
+	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
+	APawn* ToggleOnFoot();
+
+	/** Character spawned by tb.OnFoot (BP_TBCharacter). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
+	TSubclassOf<ATBCharacter> OnFootCharacterClass;
+
+	/** tb.OnFoot spawns the character standing on top of the first actor with this tag (e.g. the test pier). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
+	FName OnFootStartTag = TEXT("OnFootStart");
+
 	/** tb.SpawnTarget distance when no argument is given. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DefaultSpawnTargetDistance = 25000.f;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<ATBShip> OnFootReturnShip;
 };

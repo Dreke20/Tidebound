@@ -1,0 +1,67 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "TBCharacterData.generated.h"
+
+/**
+ * On-foot tuning for a player character (Phase 2 spec section 8). DA_Character_Player.
+ * Later tasks add their own fields (interaction, swimming, climbing) as they are built.
+ */
+UCLASS(BlueprintType)
+class TIDEBOUND_API UTBCharacterData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// ---------- Movement ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float WalkSpeed = 400.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float SprintSpeed = 650.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float JumpZVelocity = 420.f;
+
+	/** Steering while airborne (0 = none, 1 = full). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", ClampMax = "1"))
+	float AirControl = 0.35f;
+
+	/** While jumping, stay based on (and carried by) the deck below if it is within this height. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float StayBasedInAirHeight = 300.f;
+
+	// ---------- Camera ----------
+
+	/** Degrees of view rotation per unit of look input. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0"))
+	float LookSensitivity = 1.f;
+
+	/** Camera height above the capsule centre in first person. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (Units = "Centimeters"))
+	float EyeHeight = 64.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ThirdPersonArmLength = 350.f;
+
+	/** Third-person camera offset from the arm end (Y: over the shoulder). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	FVector ThirdPersonSocketOffset = FVector(0.0, 40.0, 20.0);
+
+	/** Time to blend between first and third person. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float ViewBlendTime = 0.25f;
+
+	/** Below this arm length the body is hidden from its owner (the camera is inside the head). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "0", Units = "Centimeters"))
+	float HideBodyArmLength = 100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "5", ClampMax = "170", Units = "Degrees"))
+	float FieldOfView = 90.f;
+
+	/** Start in third person instead of first (Phase 2 decision: first person by default). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
+	bool bStartInThirdPerson = false;
+};
