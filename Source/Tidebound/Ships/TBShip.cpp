@@ -8,6 +8,7 @@
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBShipData.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Interaction/TBClimbPointComponent.h"
 #include "Characters/TBCharacter.h"
 #include "Engine/World.h"
 #include "Tidebound.h"
@@ -44,6 +45,16 @@ ATBShip::ATBShip()
 	Helm = CreateDefaultSubobject<UTBHelmComponent>(TEXT("Helm"));
 	Helm->SetupAttachment(HullMesh);
 
+	// Boarding nets, one each side under the gangway (hull-local; each ship Blueprint can move them).
+	ClimbPort = CreateDefaultSubobject<UTBClimbPointComponent>(TEXT("ClimbPort"));
+	ClimbPort->SetupAttachment(HullMesh);
+	ClimbPort->SetRelativeLocation(FVector(-100.0, -185.0, 60.0));
+	ClimbPort->DeckPoint = FVector2D(-100.0, -120.0);
+	ClimbStarboard = CreateDefaultSubobject<UTBClimbPointComponent>(TEXT("ClimbStarboard"));
+	ClimbStarboard->SetupAttachment(HullMesh);
+	ClimbStarboard->SetRelativeLocation(FVector(-100.0, 185.0, 60.0));
+	ClimbStarboard->DeckPoint = FVector2D(-100.0, 120.0);
+
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);
 	CameraArm->SetUsingAbsoluteRotation(true); // steady horizon: rotation is set in UpdateChaseCamera
@@ -75,6 +86,7 @@ void ATBShip::BeginPlay()
 	if (Hull)
 	{
 		Hull->OnRespawned.AddUniqueDynamic(this, &ATBShip::HandleHullRespawned);
+		Hull->OnSinkingStarted.AddUniqueDynamic(this, &ATBShip::HandleSinkingStarted);
 	}
 }
 
@@ -96,6 +108,15 @@ void ATBShip::YieldController()
 	YieldedController = Current;
 	Current->UnPossess();
 	UE_LOG(LogTidebound, Log, TEXT("%s: %s yields the helm"), *GetName(), *Current->GetName());
+}
+
+void ATBShip::HandleSinkingStarted(UTBHullComponent* InHull)
+{
+	// Spec 6: whoever holds the helm of a sinking ship is put back on foot, on its deck.
+	if (HasAuthority() && Helmsman.IsValid() && Helm)
+	{
+		Helm->LeaveHelm();
+	}
 }
 
 void ATBShip::HandleHullRespawned(UTBHullComponent* InHull)

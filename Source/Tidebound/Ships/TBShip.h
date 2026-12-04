@@ -15,6 +15,7 @@ class UTBRudderComponent;
 class UTBShipEffectsComponent;
 class UTBHullComponent;
 class UTBHelmComponent;
+class UTBClimbPointComponent;
 class ATBCharacter;
 
 /**
@@ -116,6 +117,13 @@ protected:
 	/** The wheel: take or leave the helm (E). Place it at the helm wheel in each ship Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBHelmComponent> Helm;
+
+	/** Boarding nets: climb from the water onto the deck (E). Place them at the nets in each ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBClimbPointComponent> ClimbPort;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBClimbPointComponent> ClimbStarboard;
 
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
@@ -272,6 +280,9 @@ private:
 
 	UFUNCTION()
 	void HandleHullRespawned(UTBHullComponent* InHull);
+
+	UFUNCTION()
+	void HandleSinkingStarted(UTBHullComponent* InHull);
 
 	TWeakObjectPtr<ATBCharacter> Helmsman;
 	TWeakObjectPtr<AController> YieldedController;

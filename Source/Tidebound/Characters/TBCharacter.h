@@ -14,6 +14,8 @@ class UTBCharacterData;
 class UTBCharacterMovementComponent;
 class ATBShip;
 class UTBInteractableComponent;
+class UNiagaraSystem;
+class USoundBase;
 
 /**
  * The player on foot (Phase 2). Walks decks, later takes helms, swims and boards.
@@ -93,6 +95,12 @@ public:
 	/** Authority: step away from the wheel onto Deck (if found) at Stand, upright, walking. */
 	void ExitHelm(const FTransform& Stand, UPrimitiveComponent* Deck);
 
+	/** Authority: put the character back on Ship's deck by the wheel (stranded in the sea). */
+	UFUNCTION(BlueprintCallable, Category = "Character")
+	bool RespawnAboard(ATBShip* Ship);
+
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -114,11 +122,28 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
 	TObjectPtr<UStaticMeshComponent> HeadMesh;
 
+	/** Played where the character falls into the sea (BP_TBCharacter: NS_Splash, S_Splash). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")
+	TObjectPtr<UNiagaraSystem> SplashSystem;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")
+	TObjectPtr<USoundBase> SplashSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects", meta = (ClampMin = "0"))
+	float SplashScale = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects", meta = (ClampMin = "0"))
+	float SplashVolume = 0.7f;
+
 private:
 	void UpdateCamera(float DeltaSeconds);
 
 	/** Authority: follow the movement base to find the current ship (spec 4.2). */
 	void UpdateAboard(float DeltaSeconds);
+
+	/** Authority: in the sea far from every ship for too long -> back aboard the home ship (spec 6). */
+	void UpdateStranded(float DeltaSeconds);
+	float StrandedTime = 0.f;
 	void SetCurrentShip(ATBShip* NewShip);
 	void DrawBaseDebug() const;
 

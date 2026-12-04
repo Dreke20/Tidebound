@@ -2,6 +2,10 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Tidebound.h"
+// UE 5.8's Character.h trips C4996 on its own GetMovementBase override; not our code.
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#include "GameFramework/Character.h"
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
 
@@ -237,6 +241,15 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	FHitResult Hit;
 	// A foundering hull goes straight down: no sweep, so the water body's collision or the sea floor can't hold it up.
 	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ bControlEnabled, Hit);
+	if (Hit.IsValidBlockingHit() && Cast<ACharacter>(Hit.GetActor()))
+	{
+		// A person (a swimmer alongside, someone on a pier) never stops a ship: ignore them from now on and finish the
+		// move. The character's own movement pushes it out of the hull.
+		UpdatedPrimitive->IgnoreActorWhenMoving(Hit.GetActor(), true);
+		const FVector Rest = Delta * (1.f - Hit.Time);
+		Hit = FHitResult();
+		SafeMoveUpdatedComponent(Rest, NewRotation, /*bSweep*/ true, Hit);
+	}
 	if (Hit.IsValidBlockingHit())
 	{
 		HandleBlockingHit(Hit, Forward, Right);

@@ -1,4 +1,4 @@
-﻿#include "Characters/TBCharacter.h"
+#include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterData.h"
 #include "Characters/TBCharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
@@ -8,7 +8,14 @@
 #include "Ships/TBShip.h"
 #include "Interaction/TBInteractableComponent.h"
 #include "Interaction/TBInteractionSubsystem.h"
+#include "Interaction/TBHelmComponent.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+// UE 5.8's own Niagara headers trip C4996 (GetAssetRegistryTags overrides); not our code.
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#include "NiagaraFunctionLibrary.h"
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "HAL/IConsoleManager.h"
 #include "Tidebound.h"
 
@@ -101,6 +108,7 @@ void ATBCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		UpdateAboard(DeltaSeconds);
+		UpdateStranded(DeltaSeconds);
 	}
 	UpdateCamera(DeltaSeconds);
 	if (IsLocallyControlled())
@@ -166,14 +174,12 @@ void ATBCharacter::ExitHelm(const FTransform& Stand, UPrimitiveComponent* Deck)
 
 void ATBCharacter::UpdateAboard(float DeltaSeconds)
 {
-	if (ATBShip* Helm = HelmShip.Get())
+	const UTBCharacterMovementComponent* Move = GetTBMovement();
+	ATBShip* BaseShip = HelmShip.Get();
+	if (!BaseShip && Move)
 	{
-		OffShipTime = 0.f;
-		SetCurrentShip(Helm);
-		return;
+		BaseShip = Move->GetClimbShip() ? Move->GetClimbShip() : Move->GetBaseShip();
 	}
-	const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetCharacterMovement()->GetMovementBaseObject());
-	ATBShip* BaseShip = Base ? Cast<ATBShip>(Base->GetOwner()) : nullptr;
 	if (BaseShip)
 	{
 		OffShipTime = 0.f;
@@ -189,6 +195,103 @@ void ATBCharacter::UpdateAboard(float DeltaSeconds)
 			SetCurrentShip(nullptr);
 		}
 	}
+}
+
+void ATBCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	const UTBCharacterMovementComponent* Move = GetTBMovement();
+	const bool bWasSwimming = PrevMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(ETBCustomMove::Swim);
+	if (Move && Move->IsOverboard() && !bWasSwimming)
+	{
+		StrandedTime = 0.f;
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		const FVector At(Feet.X, Feet.Y, Move->SampleWaterHeight(Feet));
+		if (SplashSystem)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SplashSystem, At, FRotator::ZeroRotator, FVector(SplashScale), /*bAutoDestroy*/ true);
+		}
+		if (SplashSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, SplashSound, At, FRotator::ZeroRotator, SplashVolume);
+		}
+		UE_LOG(LogTidebound, Log, TEXT("%s: overboard at %s"), *GetName(), *At.ToCompactString());
+	}
+}
+
+void ATBCharacter::UpdateStranded(float DeltaSeconds)
+{
+	const UTBCharacterMovementComponent* Move = GetTBMovement();
+	if (!Move || !Move->IsOverboard() || !CharacterData)
+	{
+		StrandedTime = 0.f;
+		return;
+	}
+	// Any afloat ship within reach resets the clock.
+	const float MaxDistSq = FMath::Square(CharacterData->StrandedDistance);
+	for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAfloat() && FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation()) < MaxDistSq)
+		{
+			StrandedTime = 0.f;
+			return;
+		}
+	}
+	StrandedTime += DeltaSeconds;
+	ATBShip* Ship = HomeShip.Get();
+	if (Ship && !Ship->IsAfloat())
+	{
+		return; // the home ship is sinking or waiting to respawn: keep treading water until it is back
+	}
+	if (StrandedTime >= CharacterData->StrandedTime)
+	{
+		StrandedTime = 0.f;
+		if (!Ship)
+		{
+			// Never held a helm: the nearest afloat ship will do.
+			double Best = TNumericLimits<double>::Max();
+			for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+			{
+				const double D = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+				if (It->IsAfloat() && D < Best)
+				{
+					Best = D;
+					Ship = *It;
+				}
+			}
+		}
+		if (Ship)
+		{
+			RespawnAboard(Ship);
+		}
+	}
+}
+
+bool ATBCharacter::RespawnAboard(ATBShip* Ship)
+{
+	UTBHelmComponent* Helm = Ship ? Ship->GetHelm() : nullptr;
+	FTransform Stand;
+	UPrimitiveComponent* Deck = nullptr;
+	if (!HasAuthority() || !Helm || !Helm->GetStandTransform(GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Stand, &Deck))
+	{
+		return false;
+	}
+	// Wake up by the wheel, standing on the deck.
+	GetCharacterMovement()->StopMovementImmediately();
+	SetActorLocationAndRotation(Stand.GetLocation(), FRotator(0.f, Stand.Rotator().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	if (Deck)
+	{
+		FMovementBaseInterfaceData DeckBase{TObjectPtr<UObject>(Deck)};
+		SetBase(&DeckBase);
+	}
+	PlaceAboard(Ship);
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(0.f, Stand.Rotator().Yaw, 0.f));
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s: stranded - back aboard %s"), *GetName(), *Ship->GetName());
+	return true;
 }
 
 void ATBCharacter::PlaceAboard(ATBShip* Ship)

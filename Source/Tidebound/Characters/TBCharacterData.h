@@ -37,6 +37,39 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Seconds"))
 	float LeaveShipGraceTime = 0.5f;
 
+	// ---------- Overboard (spec 6) ----------
+
+	/** Falling (or walking off a ship) with the feet this far below the surface means you are in the sea. Negative = below. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (Units = "Centimeters"))
+	float EnterWaterDepth = -50.f;
+
+	/** While swimming the feet stay this far below the wave surface (the head stays above water). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SwimDepth = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float SwimSpeed = 250.f;
+
+	/** How tightly the swimmer follows the waves up and down (higher = stiffer). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0"))
+	float SwimHeightInterpSpeed = 4.f;
+
+	/** Water drag on swimming (higher = turns and stops quicker). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0"))
+	float SwimFriction = 2.f;
+
+	/** Time to climb a boarding net from the water onto the deck. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0.05", Units = "Seconds"))
+	float ClimbTime = 1.2f;
+
+	/** In the water farther than this from every ship ... */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
+	float StrandedDistance = 6000.f;
+
+	/** ... for this long, and you wake up on your home ship's deck (safety net until survival). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Seconds"))
+	float StrandedTime = 20.f;
+
 	// ---------- Interaction ----------
 
 	/** How far from the eyes the character can use things (helm, nets, grapples). */
