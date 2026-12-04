@@ -12,6 +12,7 @@ class USpringArmComponent;
 class UStaticMeshComponent;
 class UTBCharacterData;
 class UTBCharacterMovementComponent;
+class ATBShip;
 
 /**
  * The player on foot (Phase 2). Walks decks, later takes helms, swims and boards.
@@ -52,8 +53,19 @@ public:
 	UTBCharacterMovementComponent* GetTBMovement() const;
 	const UTBCharacterData* GetCharacterData() const { return CharacterData; }
 
+	/** The ship whose deck the character is on (kept through short hops; LeaveShipGraceTime). Null on land or in the water. */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	ATBShip* GetCurrentShip() const { return CurrentShip.Get(); }
+
+	/**
+	 * Authority: count as aboard Ship right away, before landing on its deck (spawning or teleporting onto a deck),
+	 * so the hull's sweep ignores the character from the first frame. Undone after LeaveShipGraceTime if it never lands.
+	 */
+	void PlaceAboard(ATBShip* Ship);
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** On-foot tuning. BP_TBCharacter -> DA_Character_Player. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
@@ -74,6 +86,14 @@ protected:
 
 private:
 	void UpdateCamera(float DeltaSeconds);
+
+	/** Authority: follow the movement base to find the current ship (spec 4.2). */
+	void UpdateAboard(float DeltaSeconds);
+	void SetCurrentShip(ATBShip* NewShip);
+	void DrawBaseDebug() const;
+
+	TWeakObjectPtr<ATBShip> CurrentShip;
+	float OffShipTime = 0.f;
 
 	bool bThirdPerson = false;
 	float ViewAlpha = 0.f; // 0 = first person, 1 = third person (linear; eased when applied)

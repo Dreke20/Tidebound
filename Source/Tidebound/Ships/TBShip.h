@@ -77,6 +77,17 @@ public:
 	/** False while sinking or sunk: commands are ignored. */
 	bool IsAfloat() const;
 
+	/** Characters may stand on any part of a ship (Phase 2): the deck is a moving base. */
+	virtual bool CanBeBaseForCharacter(APawn* Pawn) const override { return true; }
+
+	/**
+	 * Aboard tracking (authority). A pawn standing on this ship is added; the hull's own movement sweep then ignores
+	 * it, or the hull would stop against the feet of its own crew. One-way: the pawn still collides with the deck.
+	 */
+	void AddAboard(APawn* Pawn);
+	void RemoveAboard(APawn* Pawn);
+	int32 GetNumAboard() const { return Aboard.Num(); }
+
 protected:
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
@@ -228,4 +239,6 @@ private:
 	float ChaseFOVCurrent = 0.f;
 	float ShakeTrauma = 0.f;
 	float ShakeTime = 0.f;
+
+	TArray<TWeakObjectPtr<APawn>> Aboard;
 };

@@ -33,6 +33,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
 	float StayBasedInAirHeight = 300.f;
 
+	/** Off every deck for this long before the character stops counting as aboard its ship (so hops don't flicker). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Seconds"))
+	float LeaveShipGraceTime = 0.5f;
+
 	// ---------- Camera ----------
 
 	/** Degrees of view rotation per unit of look input. */

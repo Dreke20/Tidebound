@@ -1,11 +1,23 @@
-#include "Characters/TBCharacter.h"
+﻿#include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterData.h"
 #include "Characters/TBCharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Ships/TBShip.h"
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
 #include "Tidebound.h"
+
+namespace TBCharacterDebug
+{
+	TAutoConsoleVariable<int32> CVarShowBase(
+		TEXT("tb.ShowBase"),
+		0,
+		TEXT("1 = draw each on-foot character's movement base (line to the base component) and its current ship."),
+		ECVF_Cheat);
+}
 
 ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UTBCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -69,10 +81,95 @@ void ATBCharacter::BeginPlay()
 	UpdateCamera(0.f);
 }
 
+void ATBCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	SetCurrentShip(nullptr);
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATBCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (HasAuthority())
+	{
+		UpdateAboard(DeltaSeconds);
+	}
 	UpdateCamera(DeltaSeconds);
+#if ENABLE_DRAW_DEBUG
+	if (TBCharacterDebug::CVarShowBase.GetValueOnGameThread() != 0)
+	{
+		DrawBaseDebug();
+	}
+#endif
+}
+
+void ATBCharacter::UpdateAboard(float DeltaSeconds)
+{
+	const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetCharacterMovement()->GetMovementBaseObject());
+	ATBShip* BaseShip = Base ? Cast<ATBShip>(Base->GetOwner()) : nullptr;
+	if (BaseShip)
+	{
+		OffShipTime = 0.f;
+		SetCurrentShip(BaseShip);
+		return;
+	}
+	if (CurrentShip.IsValid())
+	{
+		OffShipTime += DeltaSeconds;
+		const float Grace = CharacterData ? CharacterData->LeaveShipGraceTime : 0.5f;
+		if (OffShipTime >= Grace)
+		{
+			SetCurrentShip(nullptr);
+		}
+	}
+}
+
+void ATBCharacter::PlaceAboard(ATBShip* Ship)
+{
+	if (HasAuthority())
+	{
+		OffShipTime = 0.f;
+		SetCurrentShip(Ship);
+	}
+}
+
+void ATBCharacter::SetCurrentShip(ATBShip* NewShip)
+{
+	ATBShip* OldShip = CurrentShip.Get();
+	if (OldShip == NewShip)
+	{
+		return;
+	}
+	if (OldShip)
+	{
+		OldShip->RemoveAboard(this);
+	}
+	CurrentShip = NewShip;
+	if (NewShip)
+	{
+		NewShip->AddAboard(this);
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s: %s -> %s"), *GetName(), OldShip ? *OldShip->GetName() : TEXT("ashore"), NewShip ? *NewShip->GetName() : TEXT("ashore"));
+}
+
+void ATBCharacter::DrawBaseDebug() const
+{
+#if ENABLE_DRAW_DEBUG
+	const UWorld* World = GetWorld();
+	const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetCharacterMovement()->GetMovementBaseObject());
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	if (Base)
+	{
+		DrawDebugLine(World, Feet, Base->GetComponentLocation(), FColor::Cyan, false, -1.f, 0, 2.f);
+		DrawDebugPoint(World, Feet, 12.f, FColor::Cyan, false, -1.f);
+	}
+	const ATBShip* Ship = CurrentShip.Get();
+	const FString Text = FString::Printf(TEXT("base: %s\nship: %s (%d aboard)\n%s"),
+		Base ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Base->GetOwner()), *Base->GetName()) : TEXT("none"),
+		Ship ? *Ship->GetName() : TEXT("none"), Ship ? Ship->GetNumAboard() : 0,
+		*UEnum::GetValueAsString(GetCharacterMovement()->MovementMode.GetValue()));
+	DrawDebugString(World, GetActorLocation() + FVector(0.f, 0.f, 120.f), Text, nullptr, Ship ? FColor::Green : FColor::Orange, 0.f, true);
+#endif
 }
 
 void ATBCharacter::MoveInput(FVector2D Input)

@@ -26,13 +26,13 @@ namespace
 	{
 		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
 		{
-			GameMode->ToggleOnFoot();
+			GameMode->ToggleOnFoot(Args.Num() > 0 ? Args[0] : FString());
 		}
 	}
 
 	FAutoConsoleCommandWithWorldAndArgs CmdOnFoot(
 		TEXT("tb.OnFoot"),
-		TEXT("Test: leave the ship as the on-foot character (at the actor tagged OnFootStart), or return to the ship."),
+		TEXT("Test: leave the helm as the on-foot character on your own deck; 'near' = the nearest other ship's deck, 'pier' = the OnFootStart actor. Run again to return to the helm."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&OnFootCommand),
 		ECVF_Cheat);
 
@@ -50,7 +50,27 @@ ATBGameMode::ATBGameMode()
 	PlayerControllerClass = ATBShipPlayerController::StaticClass();
 }
 
-APawn* ATBGameMode::ToggleOnFoot()
+bool ATBGameMode::FindDeckStart(const ATBShip* Ship, float HalfHeight, FTransform& OutStart) const
+{
+	const FTransform& Xf = Ship->GetActorTransform();
+	const FVector Point = Xf.TransformPosition(FVector(OnFootDeckPoint.X, OnFootDeckPoint.Y, 0.0));
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(TBOnFootDeck), /*bTraceComplex*/ false);
+	TArray<FHitResult> Hits;
+	GetWorld()->LineTraceMultiByChannel(Hits, Point + FVector(0.0, 0.0, 2000.0), Point - FVector(0.0, 0.0, 1000.0), ECC_Visibility, Query);
+	for (const FHitResult& Hit : Hits)
+	{
+		if (Hit.GetActor() == Ship)
+		{
+			OutStart = FTransform(FRotator(0.f, Ship->GetActorRotation().Yaw, 0.f), Hit.ImpactPoint + FVector(0.0, 0.0, HalfHeight + 5.0));
+			return true;
+		}
+	}
+	UE_LOG(LogTidebound, Warning, TEXT("tb.OnFoot: no deck of %s under %s (%d hits, first %s.%s)."), *Ship->GetName(), *Point.ToCompactString(),
+		Hits.Num(), Hits.Num() ? *GetNameSafe(Hits[0].GetActor()) : TEXT("-"), Hits.Num() ? *GetNameSafe(Hits[0].GetComponent()) : TEXT("-"));
+	return false;
+}
+
+APawn* ATBGameMode::ToggleOnFoot(const FString& Where)
 {
 	UWorld* World = GetWorld();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -79,18 +99,48 @@ APawn* ATBGameMode::ToggleOnFoot()
 		return Current;
 	}
 
+	const float HalfHeight = OnFootCharacterClass->GetDefaultObject<ATBCharacter>()->GetDefaultHalfHeight();
 	FTransform Start(FRotator(0.f, Ship->GetActorRotation().Yaw, 0.f), Ship->GetActorLocation() + FVector(0.f, 0.f, 1000.f));
-	for (TActorIterator<AActor> It(World); It; ++It)
+	bool bPlaced = false;
+	ATBShip* DeckShip = nullptr;
+	if (Where.Equals(TEXT("pier"), ESearchCase::IgnoreCase))
 	{
-		if (It->ActorHasTag(OnFootStartTag))
+		for (TActorIterator<AActor> It(World); It; ++It)
 		{
-			// Stand on top of the tagged actor (a pier, a deck): centre of its bounds, just above the top face.
-			FVector Origin, Extent;
-			It->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
-			const float HalfHeight = OnFootCharacterClass->GetDefaultObject<ATBCharacter>()->GetDefaultHalfHeight();
-			Start = FTransform(FRotator(0.f, It->GetActorRotation().Yaw, 0.f), Origin + FVector(0.f, 0.f, Extent.Z + HalfHeight + 5.f));
-			break;
+			if (It->ActorHasTag(OnFootStartTag))
+			{
+				// Stand on top of the tagged actor: centre of its bounds, just above the top face.
+				FVector Origin, Extent;
+				It->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
+				Start = FTransform(FRotator(0.f, It->GetActorRotation().Yaw, 0.f), Origin + FVector(0.f, 0.f, Extent.Z + HalfHeight + 5.f));
+				bPlaced = true;
+				break;
+			}
 		}
+	}
+	else
+	{
+		ATBShip* Deck = Ship;
+		if (Where.Equals(TEXT("near"), ESearchCase::IgnoreCase))
+		{
+			Deck = nullptr;
+			double BestDistSq = TNumericLimits<double>::Max();
+			for (TActorIterator<ATBShip> It(World); It; ++It)
+			{
+				const double DistSq = FVector::DistSquared(It->GetActorLocation(), Ship->GetActorLocation());
+				if (*It != Ship && It->IsAfloat() && DistSq < BestDistSq)
+				{
+					BestDistSq = DistSq;
+					Deck = *It;
+				}
+			}
+		}
+		bPlaced = Deck && FindDeckStart(Deck, HalfHeight, Start);
+		DeckShip = bPlaced ? Deck : nullptr;
+	}
+	if (!bPlaced)
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.OnFoot %s: no place to stand found; dropping in above the ship."), *Where);
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
@@ -98,6 +148,11 @@ APawn* ATBGameMode::ToggleOnFoot()
 	if (!Character)
 	{
 		return Current;
+	}
+	if (DeckShip)
+	{
+		// Aboard from the first frame, so the hull's sweep doesn't hit the character before it lands.
+		Character->PlaceAboard(DeckShip);
 	}
 	OnFootReturnShip = Ship;
 	PC->Possess(Character);

@@ -11,8 +11,9 @@ class ATBCharacter;
  * Spawns the player sloop with the ship player controller.
  * Console:
  * - `tb.SpawnTarget [metres]` spawns TargetShipClass abeam of the player (starboard side).
- * - `tb.OnFoot` (Phase 2 test, until T5's helm): leave the ship as the on-foot character at the actor tagged
- *   OnFootStartTag (else beside the ship); run it again to return to the ship.
+ * - `tb.OnFoot [near|pier]` (Phase 2 test, until T5's helm): leave the helm as the on-foot character, standing on
+ *   your own ship's deck (no argument), the nearest other ship's deck (`near`) or the actor tagged OnFootStartTag
+ *   (`pier`). The ship keeps sailing as set. Run it again to return to the helm.
  */
 UCLASS()
 class TIDEBOUND_API ATBGameMode : public AGameModeBase
@@ -30,9 +31,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
 	TSubclassOf<ATBShip> TargetShipClass;
 
-	/** Test: toggle between the ship and an on-foot character (tb.OnFoot). Returns the pawn now possessed. */
+	/**
+	 * Test: toggle between the ship and an on-foot character (tb.OnFoot). Where: "" = own deck, "near" = nearest other
+	 * ship's deck, "pier" = the OnFootStartTag actor. Returns the pawn now possessed.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	APawn* ToggleOnFoot();
+	APawn* ToggleOnFoot(const FString& Where);
+
+	/** Hull-local point (X, Y) where tb.OnFoot stands the character on a deck; the deck height is found by a trace. Keep clear of the boom. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
+	FVector2D OnFootDeckPoint = FVector2D(-200.0, 120.0);
 
 	/** Character spawned by tb.OnFoot (BP_TBCharacter). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
@@ -47,6 +55,9 @@ public:
 	float DefaultSpawnTargetDistance = 25000.f;
 
 private:
+	/** Standing transform on Ship's deck at OnFootDeckPoint, from a downward trace. False if no deck was found. */
+	bool FindDeckStart(const ATBShip* Ship, float HalfHeight, FTransform& OutStart) const;
+
 	UPROPERTY(Transient)
 	TObjectPtr<ATBShip> OnFootReturnShip;
 };

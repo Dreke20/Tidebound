@@ -78,6 +78,26 @@ bool ATBShip::IsAfloat() const
 	return !Hull || Hull->IsAfloat();
 }
 
+void ATBShip::AddAboard(APawn* Pawn)
+{
+	if (!HasAuthority() || !Pawn || Aboard.Contains(Pawn))
+	{
+		return;
+	}
+	Aboard.Add(Pawn);
+	HullMesh->IgnoreActorWhenMoving(Pawn, true);
+}
+
+void ATBShip::RemoveAboard(APawn* Pawn)
+{
+	if (!HasAuthority() || !Pawn)
+	{
+		return;
+	}
+	Aboard.Remove(Pawn);
+	HullMesh->IgnoreActorWhenMoving(Pawn, false);
+}
+
 bool ATBShip::FireSide(ETBBroadsideSide InSide)
 {
 	UTBBroadsideComponent* Broadside = GetBroadside(InSide);
