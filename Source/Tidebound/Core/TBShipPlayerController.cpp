@@ -121,6 +121,8 @@ void ATBShipPlayerController::SetupInputComponent()
 	if (InteractAction)
 	{
 		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnInteract);
+		EIC->BindAction(InteractAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnInteractReleased);
+		EIC->BindAction(InteractAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnInteractReleased);
 	}
 }
 
@@ -206,7 +208,7 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 {
 	if (ATBCharacter* Char = GetCharacter())
 	{
-		Char->TryInteract();
+		Char->BeginInteract(); // a tap uses it now; a hold interactable starts its hold
 	}
 	else if (ATBShip* Ship = GetShip())
 	{
@@ -215,6 +217,14 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 		{
 			Helm->LeaveHelm();
 		}
+	}
+}
+
+void ATBShipPlayerController::OnInteractReleased(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->EndInteract();
 	}
 }
 

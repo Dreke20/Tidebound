@@ -2,6 +2,9 @@
 #include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterMovementComponent.h"
 #include "Interaction/TBInteractableComponent.h"
+#include "Characters/TBCharacterData.h"
+#include "Resources/TBInventoryComponent.h"
+#include "Resources/TBResourceData.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
@@ -67,6 +70,7 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 		ESlateDrawEffect::None, Focus ? CrosshairFocusColor : CrosshairColor);
 
 	PaintShipStrip(*Character, AllottedGeometry, OutDrawElements, Layer);
+	PaintResourceRow(*Character, AllottedGeometry, OutDrawElements, Layer);
 
 	if (!Focus)
 	{
@@ -75,7 +79,9 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 
 	// Prompt: "[E]  Take the helm", centred under the crosshair.
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FontSize);
-	const FString Key = FString::Printf(TEXT("[%s]  "), *GetInteractKeyText().ToString());
+	const float HoldProgress = Character->GetHoldProgress();
+	const bool bHold = Focus->GetHoldTime(Character) > 0.f;
+	const FString Key = (bHold ? TEXT("Hold [") : TEXT("[")) + GetInteractKeyText().ToString() + TEXT("]  ");
 	const FString Text = Focus->GetPrompt(Character).ToString();
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	const FVector2f KeySize = Measure->Measure(Key, Font);
@@ -90,7 +96,68 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 	Pen.X += KeySize.X;
 	FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(Pen)), Text, Font,
 		ESlateDrawEffect::None, TextColor);
+
+	// Hold progress: a bar along the bottom edge of the prompt box.
+	if (HoldProgress >= 0.f)
+	{
+		const float Width = KeySize.X + TextSize.X + Pad.X * 2.f;
+		const FVector2f BarPos(Centre.X - Width * 0.5f, Pen.Y + KeySize.Y + Pad.Y);
+		FSlateDrawElement::MakeBox(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Width * HoldProgress, HoldBarHeight),
+			FSlateLayoutTransform(BarPos)), White, ESlateDrawEffect::None, HoldColor);
+	}
 	return Layer + 1;
+}
+
+void UTBOnFootHUDWidget::PaintResourceRow(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	int32 Layer) const
+{
+	const UTBInventoryComponent* Inventory = Character.GetInventory();
+	const UTBCharacterData* Data = Character.GetCharacterData();
+	if (!Inventory || !Data || Inventory->IsEmpty())
+	{
+		return;
+	}
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", ResourceFontSize);
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+
+	// Data->Resources gives the order; anything carried that isn't listed goes at the end.
+	TArray<const UTBResourceData*> Order;
+	for (const UTBResourceData* Resource : Data->Resources)
+	{
+		if (Resource && Inventory->GetCount(Resource) > 0)
+		{
+			Order.Add(Resource);
+		}
+	}
+	for (const TPair<TObjectPtr<UTBResourceData>, int32>& Pair : Inventory->GetCounts())
+	{
+		if (Pair.Key && !Order.Contains(Pair.Key))
+		{
+			Order.Add(Pair.Key);
+		}
+	}
+	TArray<FString> Labels;
+	float Total = 0.f;
+	for (const UTBResourceData* Resource : Order)
+	{
+		Labels.Add(FString::Printf(TEXT("%s %d"), *Resource->GetDisplayNameOrName().ToString(), Inventory->GetCount(Resource)));
+		Total += Measure->Measure(Labels.Last(), Font).X;
+	}
+	Total += ResourceSpacing * (Labels.Num() - 1);
+
+	const FVector2f Size = FVector2f(AllottedGeometry.GetLocalSize());
+	const float RowH = ResourceFontSize * 1.4f;
+	FVector2f Pen(Size.X * 0.5f - Total * 0.5f, Size.Y - ResourceRowOffsetY - RowH * 0.5f);
+	const FVector2f Pad(10.f, 3.f);
+	FSlateDrawElement::MakeBox(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(FVector2f(Total, RowH) + Pad * 2.f, FSlateLayoutTransform(Pen - Pad)),
+		FCoreStyle::Get().GetBrush("GenericWhiteBox"), ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, 0.35f));
+	for (int32 i = 0; i < Labels.Num(); ++i)
+	{
+		const FVector2f LabelSize = Measure->Measure(Labels[i], Font);
+		FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(LabelSize, FSlateLayoutTransform(Pen)), Labels[i], Font,
+			ESlateDrawEffect::None, Order[i]->HudColor);
+		Pen.X += LabelSize.X + ResourceSpacing;
+	}
 }
 
 int32 UTBOnFootHUDWidget::PaintShipStrip(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,

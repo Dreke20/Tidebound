@@ -92,7 +92,30 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Strip")
 	FLinearColor LashedColor = FLinearColor(1.f, 0.8f, 0.35f);
 
+	/** Hold progress bar under the prompt (Phase 3). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor HoldColor = FLinearColor(1.f, 0.8f, 0.35f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout", meta = (ClampMin = "1"))
+	float HoldBarHeight = 4.f;
+
+	// ---- Resource row (Phase 3 spec 12): counts carried, in UTBCharacterData::Resources order ----
+
+	/** Centre of the row, measured up from the bottom-centre of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources")
+	float ResourceRowOffsetY = 48.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources", meta = (ClampMin = "6"))
+	int32 ResourceFontSize = 14;
+
+	/** Gap between entries. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources", meta = (ClampMin = "0"))
+	float ResourceSpacing = 22.f;
+
 private:
+	/** Draws the resource row (resources with a count above zero). */
+	void PaintResourceRow(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
 	/** Draws the ship strip; returns the layer used. */
 	int32 PaintShipStrip(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
 

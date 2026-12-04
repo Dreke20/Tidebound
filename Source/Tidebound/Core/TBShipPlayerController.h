@@ -128,6 +128,7 @@ private:
 	void OnSprintCompleted(const FInputActionValue& Value);
 	void OnToggleView(const FInputActionValue& Value);
 	void OnInteract(const FInputActionValue& Value);
+	void OnInteractReleased(const FInputActionValue& Value);
 
 	void OnRudder(const FInputActionValue& Value);
 	void OnRudderReleased(const FInputActionValue& Value);

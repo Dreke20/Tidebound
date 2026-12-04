@@ -337,11 +337,18 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - Tremor: `CS_Tremor` camera shake (1.4 s); no rumble sound yet.
     - Perf: ~58–59 fps, unchanged with repeated sink and drift steps.
     - `L_Wreckfall` uses the existing game mode and sloop start for now; the washed-up beach start comes in a later task.
-- [ ] T2 Resources:
+- [x] T2 Resources:
   - hold interactions in `UTBInteractableComponent`, with HUD progress;
   - `UTBResourceData` DAs, `UTBInventoryComponent`, `UTBResourceNodeComponent` (hold to gather, charges, regrow);
   - nodes and crates placed, resource row in the HUD.
   - Console: `tb.Give <res> <n>`.
+  - *Done notes (2026-12-04):*
+    - Hold: `HoldTime` on every interactable (0 = tap). `ATBCharacter::BeginInteract` / `EndInteract` (IA_Interact Started / Completed, no input trigger needed). Keeping the key down gathers again each hold time until the node is empty; looking away cancels. The prompt reads "Hold [E] ..." with a progress bar under it.
+    - Resources: `DA_Res_Wood`, `_Rope`, `_Cloth`, `_FoodRaw` (cooks to `_FoodCooked`), `_FoodCooked`, `_Water` in `Content/Tidebound/Core/Resources`. `UTBCharacterData::Resources` sets the HUD row order and the names `tb.Give` knows; `GatherTime` 1.5 s.
+    - New `ATBResourceNode` actor (mesh + node component) with Blueprint kinds in `Environment/Nodes`: Driftwood (2 Wood ×3, regrows 4 min), Shellfish (1 raw Food ×3, 3 min, in the shallows), FruitBush (1 raw Food ×3, 4 min, on the hill), WaterCask (1 Water ×3, once), Crate on the wreck (2 Wood, 2 Rope, 2 Cloth, 1 Food, 1 Water, once) and CrateAshore (3 Wood, 1 Rope, 1 Cloth, 1 Water).
+    - Placed on Wreckfall: 7 driftwood, 3 shellfish, 3 fruit bushes, 2 casks, 3 crates ashore, 5 crates on the wreck (attached to the wreck pieces). Without regrowth: 61 Wood, 13 Rope, 13 Cloth, against 29 Wood, 7 Rope, 7 Cloth for camp and raft (spec 4.2 asks about 1.5×).
+    - Empty nodes hide (and lose collision) until they regrow; crates are destroyed.
+    - Greybox props read very pale under this level's golden-hour exposure; left for a look pass.
 - [ ] T3 Vitals:
   - `UTBVitalsComponent` (hunger, thirst, warmth, wet), eat and drink;
   - death, satchel, respawn at the start beach;

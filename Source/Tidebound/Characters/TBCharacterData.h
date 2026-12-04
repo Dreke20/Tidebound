@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "TBCharacterData.generated.h"
 
+class UTBResourceData;
+
 /**
  * On-foot tuning for a player character (Phase 2 spec section 8). DA_Character_Player.
  * Later tasks add their own fields (interaction, swimming, climbing) as they are built.
@@ -95,6 +97,14 @@ public:
 	/** How far from the eyes the character can use things (helm, nets, grapples). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Centimeters"))
 	float InteractRange = 250.f;
+
+	/** Seconds to hold the interact key to gather from a resource node (Phase 3 spec 4.2), unless the node sets its own. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))
+	float GatherTime = 1.5f;
+
+	/** Resources in HUD row order; also the names tb.Give knows (Phase 3 T2). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TArray<TObjectPtr<UTBResourceData>> Resources;
 
 	/** View blend between the character's eyes and the ship's chase camera when taking or leaving the helm. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))

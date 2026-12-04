@@ -9,9 +9,12 @@
 #include "Interaction/TBInteractableComponent.h"
 #include "Interaction/TBInteractionSubsystem.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Resources/TBInventoryComponent.h"
+#include "Resources/TBResourceData.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerController.h"
 // UE 5.8's own Niagara headers trip C4996 (GetAssetRegistryTags overrides); not our code.
 PRAGMA_DISABLE_DEPRECATION_WARNINGS
 #include "NiagaraFunctionLibrary.h"
@@ -31,6 +34,43 @@ namespace TBCharacterDebug
 		TEXT("tb.ShowInteract"),
 		0,
 		TEXT("1 = draw interactables near the player: green = focus, yellow = usable, red = not usable now. Shows the reach ray."),
+		ECVF_Cheat);
+}
+
+namespace TBCharacterCommands
+{
+	/** tb.Give <resource> <count>: add (or, negative, remove) resources on the first player's character. */
+	void GiveCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		ATBCharacter* Character = PC ? Cast<ATBCharacter>(PC->GetPawn()) : nullptr;
+		const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+		if (!Character || !Data || Args.Num() < 1)
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("tb.Give <resource> [count]: needs a player on foot and a resource name."));
+			return;
+		}
+		const int32 Count = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1;
+		for (UTBResourceData* Resource : Data->Resources)
+		{
+			// "Wood" matches DA_Res_Wood or the display name.
+			if (Resource && (Resource->GetName().EndsWith(TEXT("_") + Args[0]) || Resource->GetName().Equals(Args[0], ESearchCase::IgnoreCase)
+				|| Resource->GetDisplayNameOrName().ToString().Equals(Args[0], ESearchCase::IgnoreCase)))
+			{
+				UTBInventoryComponent* Inventory = Character->GetInventory();
+				const bool bOk = Count >= 0 ? Inventory->Add(Resource, Count) == Count
+					: Inventory->Remove(Resource, FMath::Min(-Count, Inventory->GetCount(Resource)));
+				UE_LOG(LogTidebound, Log, TEXT("tb.Give %s %d -> %s, now %d"), *Resource->GetName(), Count, bOk ? TEXT("ok") : TEXT("refused"), Inventory->GetCount(Resource));
+				return;
+			}
+		}
+		UE_LOG(LogTidebound, Warning, TEXT("tb.Give: no resource '%s' in the character data's Resources list."), *Args[0]);
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdGive(
+		TEXT("tb.Give"),
+		TEXT("Test: tb.Give <resource> [count]. Adds resources to the player (negative count removes). Names: Wood, Rope, Cloth, FoodRaw, FoodCooked, Water."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GiveCommand),
 		ECVF_Cheat);
 }
 
@@ -66,6 +106,8 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	HeadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadMesh"));
 	HeadMesh->SetupAttachment(GetCapsuleComponent());
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Inventory = CreateDefaultSubobject<UTBInventoryComponent>(TEXT("Inventory"));
 }
 
 UTBCharacterMovementComponent* ATBCharacter::GetTBMovement() const
@@ -114,10 +156,12 @@ void ATBCharacter::Tick(float DeltaSeconds)
 	if (IsLocallyControlled())
 	{
 		UpdateInteractFocus();
+		UpdateHold(DeltaSeconds);
 	}
 	else
 	{
 		InteractFocus.Reset();
+		HoldTarget.Reset();
 	}
 #if ENABLE_DRAW_DEBUG
 	if (TBCharacterDebug::CVarShowBase.GetValueOnGameThread() != 0)
@@ -416,6 +460,58 @@ bool ATBCharacter::TryInteract()
 	UE_LOG(LogTidebound, Log, TEXT("%s interact: %s -> %s"), *GetName(),
 		Focus ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Focus->GetOwner()), *Focus->GetName()) : TEXT("nothing"), bDone ? TEXT("done") : TEXT("refused"));
 	return bDone;
+}
+
+void ATBCharacter::BeginInteract()
+{
+	UTBInteractableComponent* Focus = InteractFocus.Get();
+	if (!Focus)
+	{
+		return;
+	}
+	const float Hold = Focus->GetHoldTime(this);
+	if (Hold <= 0.f)
+	{
+		TryInteract();
+		return;
+	}
+	HoldTarget = Focus;
+	HoldElapsed = 0.f;
+	HoldDuration = Hold;
+}
+
+void ATBCharacter::EndInteract()
+{
+	HoldTarget.Reset();
+}
+
+float ATBCharacter::GetHoldProgress() const
+{
+	return HoldTarget.IsValid() && HoldDuration > 0.f ? FMath::Clamp(HoldElapsed / HoldDuration, 0.f, 1.f) : -1.f;
+}
+
+void ATBCharacter::UpdateHold(float DeltaSeconds)
+{
+	UTBInteractableComponent* Target = HoldTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+	// Looking away or it becoming unusable (emptied, someone else took it) cancels the hold.
+	if (InteractFocus.Get() != Target || !Target->CanInteract(this))
+	{
+		HoldTarget.Reset();
+		return;
+	}
+	HoldElapsed += DeltaSeconds;
+	if (HoldElapsed < HoldDuration)
+	{
+		return;
+	}
+	TryInteract();
+	// Key still down: go again (gather on) if it can still be used; UpdateHold drops it next tick otherwise.
+	HoldElapsed = 0.f;
+	HoldDuration = Target->GetHoldTime(this);
 }
 
 void ATBCharacter::DrawBaseDebug() const

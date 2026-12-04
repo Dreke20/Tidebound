@@ -11,6 +11,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FTBInteractedEvent, UTBInteractable
 
 /**
  * Something an on-foot character can use (Phase 2 spec 5): the helm, a boarding net, a grapple point.
+ * Phase 3: with a hold time, the key must be held (ATBCharacter::BeginInteract / EndInteract) before Interact runs.
  * The component's location is the point the player looks at; FocusRadius is how big a target it is, so things
  * without collision (nets, grapple posts) can still be picked. The character picks its focus each tick
  * (ATBCharacter::UpdateInteractFocus) and the HUD shows GetPrompt. IA_Interact calls Interact.
@@ -35,6 +36,9 @@ public:
 	/** Command (authority): use it. Returns true if something happened. */
 	virtual bool Interact(ATBCharacter* Character);
 
+	/** Seconds the interact key must be held to use this (Phase 3 spec 2). 0 = a tap, as in Phase 2. */
+	virtual float GetHoldTime(const ATBCharacter* Character) const { return HoldTime; }
+
 	/** Radius around this component's location that counts as looking at it. */
 	float GetFocusRadius() const { return FocusRadius; }
 
@@ -45,6 +49,10 @@ public:
 	/** Shown in the HUD prompt when a subclass doesn't build its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction")
 	FText Prompt;
+
+	/** Hold time in seconds; 0 = tap. Subclasses may use their own default (resource nodes: the character's GatherTime). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))
+	float HoldTime = 0.f;
 
 	/** Off = never the focus. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction")

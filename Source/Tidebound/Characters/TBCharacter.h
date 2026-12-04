@@ -14,6 +14,7 @@ class UTBCharacterData;
 class UTBCharacterMovementComponent;
 class ATBShip;
 class UTBInteractableComponent;
+class UTBInventoryComponent;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -72,9 +73,28 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character|Interaction")
 	UTBInteractableComponent* GetInteractFocus() const { return InteractFocus.Get(); }
 
-	/** Command: use the current focus. Returns true if something happened. */
+	/** Command: use the current focus now, whatever its hold time. Returns true if something happened. */
 	UFUNCTION(BlueprintCallable, Category = "Character|Interaction")
 	bool TryInteract();
+
+	/**
+	 * Command: the interact key went down. A tap interactable is used now; one with a hold time starts a hold that
+	 * uses it once the time is up, and again each further hold time while the key stays down (gather on).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Character|Interaction")
+	void BeginInteract();
+
+	/** Command: the interact key came up. Cancels a hold. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Interaction")
+	void EndInteract();
+
+	/** Hold progress 0..1 for the HUD, or -1 when not holding. */
+	UFUNCTION(BlueprintPure, Category = "Character|Interaction")
+	float GetHoldProgress() const;
+
+	/** Resources carried (Phase 3 spec 1.5). */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	UTBInventoryComponent* GetInventory() const { return Inventory; }
 
 	/** Eye position and look direction used for interaction (independent of the third-person camera). */
 	void GetEyes(FVector& OutLocation, FVector& OutDirection) const;
@@ -122,6 +142,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
 	TObjectPtr<UStaticMeshComponent> HeadMesh;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UTBInventoryComponent> Inventory;
+
 	/** Played where the character falls into the sea (BP_TBCharacter: NS_Splash, S_Splash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")
 	TObjectPtr<UNiagaraSystem> SplashSystem;
@@ -150,7 +173,13 @@ private:
 	/** Pick the interactable nearest the view ray within reach and in plain sight (tb.ShowInteract draws it). */
 	void UpdateInteractFocus();
 
+	/** Advance a held interaction; cancel it if the focus moved off it or it can't be used. */
+	void UpdateHold(float DeltaSeconds);
+
 	TWeakObjectPtr<UTBInteractableComponent> InteractFocus;
+	TWeakObjectPtr<UTBInteractableComponent> HoldTarget;
+	float HoldElapsed = 0.f;
+	float HoldDuration = 0.f;
 	TWeakObjectPtr<ATBShip> CurrentShip;
 	TWeakObjectPtr<ATBShip> HelmShip;
 	TWeakObjectPtr<ATBShip> HomeShip;
