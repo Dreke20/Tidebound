@@ -1,4 +1,5 @@
 #include "Ships/TBShipData.h"
+#include "Weapons/TBCannonball.h"
 
 namespace TBShipDataCurves
 {
@@ -31,6 +32,7 @@ UTBShipData::UTBShipData()
 	// Fore-and-aft rig (retuned, see SetForeAftKeys) and spec section 2.4 turn-by-speed keys.
 	TBShipDataCurves::SetForeAftKeys(SailEfficiencyCurve);
 	TBShipDataCurves::SetKeys(TurnBySpeedCurve, { {0.f, 0.1f}, {0.5f, 1.f}, {1.f, 0.8f} });
+	CannonballClass = ATBCannonball::StaticClass();
 }
 
 void UTBShipData::ResetSailCurveToForeAft()

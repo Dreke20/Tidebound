@@ -3,6 +3,7 @@
 #include "Ships/TBShipData.h"
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBShipMovementComponent.h"
+#include "Ships/TBBroadsideComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -83,6 +84,33 @@ void UTBShipEffectsComponent::BeginPlay()
 	}
 
 	CreakTimer = FMath::FRandRange(CreakIntervalMin, CreakIntervalMax);
+
+	for (const ETBBroadsideSide BroadsideSide : { ETBBroadsideSide::Port, ETBBroadsideSide::Starboard })
+	{
+		if (UTBBroadsideComponent* Broadside = Ship->GetBroadside(BroadsideSide))
+		{
+			Broadside->OnGunFired.AddDynamic(this, &UTBShipEffectsComponent::HandleGunFired);
+		}
+	}
+}
+
+void UTBShipEffectsComponent::HandleGunFired(UTBBroadsideComponent* Broadside, USceneComponent* GunPort, FVector LaunchVelocity)
+{
+	if (!Broadside || !GunPort)
+	{
+		return;
+	}
+	const FVector Barrel = Broadside->GetGunDirection(GunPort);
+	const FVector Muzzle = GunPort->GetComponentLocation();
+	if (MuzzleSystem)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, MuzzleSystem, Muzzle, Barrel.Rotation(), FVector::OneVector, /*bAutoDestroy*/ true);
+	}
+	if (CannonFireSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, CannonFireSound, Muzzle, FRotator::ZeroRotator, CannonVolume,
+			FMath::FRandRange(CannonPitchRange.X, CannonPitchRange.Y), 0.f, nullptr, nullptr, GetOwner());
+	}
 }
 
 void UTBShipEffectsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

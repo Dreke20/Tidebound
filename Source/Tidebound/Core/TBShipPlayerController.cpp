@@ -81,6 +81,10 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(AimElevationAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnAimElevation);
 	}
+	if (FireAction)
+	{
+		EIC->BindAction(FireAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnFire);
+	}
 }
 
 ATBShip* ATBShipPlayerController::GetShip() const
@@ -170,5 +174,14 @@ void ATBShipPlayerController::OnAimElevation(const FInputActionValue& Value)
 	if (UTBBroadsideComponent* Broadside = Ship->GetAimedBroadside())
 	{
 		Broadside->AdjustElevation(Delta);
+	}
+}
+
+void ATBShipPlayerController::OnFire(const FInputActionValue& Value)
+{
+	ATBShip* Ship = GetShip();
+	if (Ship && Ship->IsAiming())
+	{
+		Ship->FireSide(Ship->GetAimSide());
 	}
 }

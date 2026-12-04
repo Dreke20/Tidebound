@@ -1,0 +1,83 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "TBCannonball.generated.h"
+
+class UProjectileMovementComponent;
+class USphereComponent;
+class UStaticMeshComponent;
+class UWaterBodyComponent;
+
+UENUM(BlueprintType)
+enum class ETBShotResult : uint8
+{
+	HitActor,  // struck something solid (a ship, a rock)
+	HitWater,  // fell into the sea
+	Expired    // lifespan ran out in the air
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCannonball*, Cannonball, ETBShotResult, Result, const FHitResult&, Hit);
+
+/**
+ * Ballistic round shot. Spawned by UTBBroadsideComponent with a world-space launch velocity (gun direction x muzzle
+ * speed + ship velocity). Gravity, no bounce. Ignores the ship that fired it. Lands in the sea when it dips below the
+ * wave surface at its position.
+ * T13 hooks hull damage into HandleImpact (UTBHullComponent::ApplyHit); T15 adds splash / splinter feedback.
+ */
+UCLASS()
+class TIDEBOUND_API ATBCannonball : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ATBCannonball();
+
+	/** Call between SpawnActorDeferred and FinishSpawning. */
+	void InitShot(const FVector& LaunchVelocity, float InDamage, AActor* FiringShip);
+
+	UFUNCTION(BlueprintPure, Category = "Cannonball")
+	float GetDamage() const { return Damage; }
+
+	UFUNCTION(BlueprintPure, Category = "Cannonball")
+	AActor* GetFiringShip() const { return FiringShip.Get(); }
+
+	/** Fired once when the shot ends (hit, splash or expiry), before it is destroyed. */
+	UPROPERTY(BlueprintAssignable, Category = "Cannonball")
+	FTBCannonballImpactEvent OnImpact;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void LifeSpanExpired() override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cannonball")
+	TObjectPtr<USphereComponent> Collision;
+
+	/** Visual; the mesh is set in BP_Cannonball. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cannonball")
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cannonball")
+	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
+
+	/** Seconds before an airborne shot removes itself. */
+	UPROPERTY(EditDefaultsOnly, Category = "Cannonball", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float MaxLifetime = 10.f;
+
+	/** Use the cheaper simple-wave water query for the splash test. */
+	UPROPERTY(EditDefaultsOnly, Category = "Cannonball")
+	bool bUseSimpleWaves = true;
+
+private:
+	UFUNCTION()
+	void HandleProjectileStop(const FHitResult& ImpactResult);
+
+	void FinishShot(ETBShotResult Result, const FHitResult& Hit);
+
+	TWeakObjectPtr<AActor> FiringShip;
+	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
+	float Damage = 0.f;
+	bool bFinished = false;
+};

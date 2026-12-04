@@ -146,7 +146,9 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		Pen.Y += Bar.Y + LineH * 0.4f;
 		const UTBBroadsideComponent* Aimed = Ship->GetAimedBroadside();
 		const TCHAR* SideName = Ship->GetAimSide() == ETBBroadsideSide::Port ? TEXT("Port") : TEXT("Starboard");
-		Text(FString::Printf(TEXT("Aiming %s  %+.1f deg"), SideName, Aimed ? Aimed->GetElevation() : 0.f), Pen, AimTextColor);
+		const FString Ready = !Aimed ? FString() : Aimed->IsLoaded() ? FString(TEXT("  ready"))
+			: FString::Printf(TEXT("  reloading %d%%"), FMath::RoundToInt(Aimed->GetReloadFraction() * 100.f));
+		Text(FString::Printf(TEXT("Aiming %s  %+.1f deg%s"), SideName, Aimed ? Aimed->GetElevation() : 0.f, *Ready), Pen, AimTextColor);
 	}
 
 	return Layer;

@@ -5,6 +5,8 @@
 #include "Curves/CurveFloat.h"
 #include "TBShipData.generated.h"
 
+class ATBCannonball;
+
 /**
  * All per-class ship tuning (Phase 1 spec, section 6). One asset per ship class: DA_Ship_Sloop, DA_Ship_Target.
  *
@@ -134,6 +136,14 @@ public:
 	/** Hull HP removed per cannonball hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))
 	float CannonDamage = 25.f;
+
+	/** Shot the guns fire (BP_Cannonball for the visible ball). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides")
+	TSubclassOf<ATBCannonball> CannonballClass;
+
+	/** Shots spawn this far out along the barrel from the gun port, clear of the hull. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MuzzleOffset = 40.f;
 
 	// ---------- Hull ----------
 

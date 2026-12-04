@@ -10,13 +10,15 @@ class UNiagaraComponent;
 class USoundBase;
 class UAudioComponent;
 class UStaticMeshComponent;
+class UTBBroadsideComponent;
 
 /**
  * Cosmetic ship feedback, driven only by reading ship state (never writes it), so it runs the same on every machine:
  * - Niagara bow wave and wake, scaled by speed through a float user parameter (IntensityParameter, 0..1),
  * - a one-shot bow spray when the bow drops sharply into a wave,
  * - sail visual: the sail mesh shortens with SailLevel, bellies out with Efficiency and flutters when luffing,
- * - sounds: wind loop scaled by speed, random hull creaks (more often in a seaway), sail flap loop when luffing.
+ * - sounds: wind loop scaled by speed, random hull creaks (more often in a seaway), sail flap loop when luffing,
+ * - per gun: muzzle flash + smoke and a cannon boom (from the broadsides' OnGunFired).
  * Every asset is optional; missing ones are skipped.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
@@ -138,6 +140,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0", Units = "Seconds"))
 	float SailFlapFadeTime = 0.4f;
 
+	// ---- Guns ----
+
+	/** One-shot flash + smoke spawned at the muzzle, pointing along the barrel (+X). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Guns")
+	TObjectPtr<UNiagaraSystem> MuzzleSystem;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Guns")
+	TObjectPtr<USoundBase> CannonFireSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Guns", meta = (ClampMin = "0"))
+	float CannonVolume = 1.f;
+
+	/** Random pitch range so a ripple of guns doesn't sound like one sample repeated. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Guns", meta = (ClampMin = "0.1"))
+	FVector2D CannonPitchRange = FVector2D(0.85, 1.1);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -147,6 +165,9 @@ private:
 	void UpdateWater(const ATBShip& Ship, float SpeedFraction, float PitchRate, float DeltaTime);
 	void UpdateSail(const ATBShip& Ship, float DeltaTime);
 	void UpdateSound(float SpeedFraction, float MotionRate, bool bLuffing, float DeltaTime);
+
+	UFUNCTION()
+	void HandleGunFired(UTBBroadsideComponent* Broadside, USceneComponent* GunPort, FVector LaunchVelocity);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> BowWaveComponent;

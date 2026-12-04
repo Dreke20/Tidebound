@@ -102,15 +102,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Debug")
 	bool bLogMovement = false;
 
+	/** Water surface height (cm) at a world XY, including waves. FlatWaterZ when flat or no water body. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Water")
+	float GetWaterHeightAt(const FVector& WorldLocation) const;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	const UTBShipData* GetShipData() const;
 	bool HasMovementAuthority() const;
-
-	/** Water surface height (cm) at a world XY, including waves. FlatWaterZ when flat or no water body. */
-	float SampleWaterHeight(const FVector& WorldLocation) const;
 
 	/** Finds the ocean (or the first water body) in the world and caches it. */
 	void FindWaterBody();

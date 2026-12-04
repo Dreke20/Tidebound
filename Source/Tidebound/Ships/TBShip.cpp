@@ -71,6 +71,12 @@ void ATBShip::PossessedBy(AController* NewController)
 	AimAlpha = 0.f;
 }
 
+bool ATBShip::FireSide(ETBBroadsideSide InSide)
+{
+	UTBBroadsideComponent* Broadside = GetBroadside(InSide);
+	return HasAuthority() && Broadside && Broadside->Fire();
+}
+
 UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
 {
 	return InSide == ETBBroadsideSide::Port ? PortBroadside : StarboardBroadside;

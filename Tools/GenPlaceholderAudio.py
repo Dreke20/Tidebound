@@ -1,4 +1,4 @@
-"""Generate Tidebound's placeholder ship sounds (Phase 1, T10) with the Python standard library only.
+"""Generate Tidebound's placeholder ship sounds (Phase 1, T10 + T12 cannon) with the Python standard library only.
 
     python Tools/GenPlaceholderAudio.py [output_dir]
 
@@ -120,6 +120,22 @@ def sail_flap_loop(seconds=3.0):
     return make_loop([c * e for c, e in zip(canvas, env)], 0.4)
 
 
+def cannon_boom(seconds=2.6):
+    rng = random.Random(23)
+    n = int(seconds * RATE)
+    noise = [rng.uniform(-1, 1) for _ in range(n)]
+    crack = highpass(noise, 900)                 # sharp report
+    body = lowpass(noise, 260)                   # muffled roar
+    out = []
+    for i in range(n):
+        t = i / RATE
+        thump = math.sin(2 * math.pi * (55 - 20 * min(1.0, t / 0.4)) * t) * math.exp(-t / 0.18)
+        out.append(1.4 * thump
+                   + 0.9 * crack[i] * math.exp(-t / 0.025)
+                   + 2.5 * body[i] * math.exp(-t / 0.6) * min(1.0, t / 0.01))
+    return lowpass(out, 5000)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "Content", "Tidebound", "Audio")
@@ -127,6 +143,7 @@ def main():
     write_wav(os.path.join(out_dir, "S_WindLoop.wav"), wind_loop())
     write_wav(os.path.join(out_dir, "S_HullCreak.wav"), hull_creak())
     write_wav(os.path.join(out_dir, "S_SailFlapLoop.wav"), sail_flap_loop())
+    write_wav(os.path.join(out_dir, "S_CannonBoom.wav"), cannon_boom())
 
 
 if __name__ == "__main__":

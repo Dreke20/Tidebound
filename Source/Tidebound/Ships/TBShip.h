@@ -39,6 +39,10 @@ public:
 	bool IsAiming() const { return bAiming; }
 	ETBBroadsideSide GetAimSide() const { return AimSide; }
 
+	/** Command: fire one side's broadside (authority; ignored while that side is reloading). */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
+	bool FireSide(ETBBroadsideSide InSide);
+
 	UTBBroadsideComponent* GetBroadside(ETBBroadsideSide InSide) const;
 	UTBBroadsideComponent* GetAimedBroadside() const { return GetBroadside(AimSide); }
 

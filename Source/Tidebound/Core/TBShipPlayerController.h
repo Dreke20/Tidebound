@@ -13,7 +13,7 @@ class UTBShipHUDWidget;
 /**
  * Translates Enhanced Input into ship component commands (StepSail, SetRudder, look).
  * Assets are assigned in BP_ShipPlayerController: IMC_Ship and the IA_ actions.
- * Fire / repair bindings arrive with T12-T13.
+ * Repair binding arrives with T13.
  */
 UCLASS()
 class TIDEBOUND_API ATBShipPlayerController : public APlayerController
@@ -52,6 +52,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> AimElevationAction;
 
+	/** Fire the aimed side while aiming (left mouse, right trigger). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> FireAction;
+
 	/** Degrees of elevation per unit of mouse movement. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
 	float AimElevationMouseSensitivity = 0.1f;
@@ -82,4 +86,5 @@ private:
 	void OnAimStarted(const FInputActionValue& Value);
 	void OnAimCompleted(const FInputActionValue& Value);
 	void OnAimElevation(const FInputActionValue& Value);
+	void OnFire(const FInputActionValue& Value);
 };

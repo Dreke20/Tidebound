@@ -2,8 +2,7 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Tidebound.h"
-#include "EngineUtils.h"
-#include "WaterBodyActor.h"
+#include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
 
 namespace TBShipMovement
@@ -40,29 +39,7 @@ void UTBShipMovementComponent::BeginPlay()
 
 void UTBShipMovementComponent::FindWaterBody()
 {
-	WaterBody.Reset();
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-	for (TActorIterator<AWaterBody> It(World); It; ++It)
-	{
-		UWaterBodyComponent* Component = It->GetWaterBodyComponent();
-		if (!Component)
-		{
-			continue;
-		}
-		if (It->GetWaterBodyType() == EWaterBodyType::Ocean)
-		{
-			WaterBody = Component;
-			return;
-		}
-		if (!WaterBody.IsValid())
-		{
-			WaterBody = Component; // keep searching for an ocean
-		}
-	}
+	WaterBody = TBWater::FindOceanBody(GetWorld());
 }
 
 const UTBShipData* UTBShipMovementComponent::GetShipData() const
@@ -108,28 +85,9 @@ void UTBShipMovementComponent::SetListRoll(float NewListRollDeg)
 	if (HasMovementAuthority()) { ListRollDeg = NewListRollDeg; }
 }
 
-float UTBShipMovementComponent::SampleWaterHeight(const FVector& WorldLocation) const
+float UTBShipMovementComponent::GetWaterHeightAt(const FVector& WorldLocation) const
 {
-	const UWaterBodyComponent* Body = WaterBody.Get();
-	if (bUseFlatWater || !Body)
-	{
-		return FlatWaterZ;
-	}
-
-	EWaterBodyQueryFlags Flags = EWaterBodyQueryFlags::ComputeLocation | EWaterBodyQueryFlags::IncludeWaves;
-	if (bUseSimpleWaves)
-	{
-		Flags |= EWaterBodyQueryFlags::SimpleWaves;
-	}
-
-	const TValueOrError<FWaterBodyQueryResult, EWaterBodyQueryError> Result = Body->TryQueryWaterInfoClosestToWorldLocation(WorldLocation, Flags);
-	if (!Result.HasValue())
-	{
-		return FlatWaterZ;
-	}
-	const FWaterBodyQueryResult& Query = Result.GetValue();
-	// Inside an exclusion volume the wave data is invalid: use the calm water plane there.
-	return Query.IsInExclusionVolume() ? Query.GetWaterPlaneLocation().Z : Query.GetWaterSurfaceLocation().Z;
+	return bUseFlatWater ? FlatWaterZ : TBWater::SampleHeight(WaterBody.Get(), WorldLocation, bUseSimpleWaves, FlatWaterZ);
 }
 
 void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -165,12 +123,12 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	for (const FVector& LocalPoint : Data->SamplePoints)
 	{
 		const FVector WorldPoint = Location + YawOnly.RotateVector(LocalPoint);
-		const float H = SampleWaterHeight(WorldPoint);
+		const float H = GetWaterHeightAt(WorldPoint);
 		Heights.Add(H);
 		SumHeight += H;
 	}
 	const int32 NumSamples = Heights.Num();
-	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : SampleWaterHeight(Location);
+	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : GetWaterHeightAt(Location);
 	if (bLogMovement)
 	{
 		SampleTimeAccum += FPlatformTime::Seconds() - SampleStart;
