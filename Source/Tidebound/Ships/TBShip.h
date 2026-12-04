@@ -52,6 +52,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Debug")
 	void DebugHullHit(float LocalX, float LocalY, float LocalZ, float Damage);
 
+	/**
+	 * Cosmetic, local: kick the camera. Strength adds to a 0..1 "trauma" value that decays over time;
+	 * the shake angle grows with trauma squared, so small kicks stay subtle and big ones stack.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ship|Camera")
+	void AddCameraShake(float Strength);
+
 	UTBBroadsideComponent* GetBroadside(ETBBroadsideSide InSide) const;
 	UTBBroadsideComponent* GetAimedBroadside() const { return GetBroadside(AimSide); }
 
@@ -124,6 +131,20 @@ protected:
 	/** Height above the hull origin the chase camera looks at (the rig, not the waterline). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (Units = "Centimeters"))
 	float ChaseTargetHeight = 350.f;
+
+	// ---- Camera shake (AddCameraShake) ----
+
+	/** Largest shake angle (pitch/yaw/roll) at full trauma. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Shake", meta = (ClampMin = "0", Units = "Degrees"))
+	float CameraShakeMaxDeg = 3.5f;
+
+	/** Speed of the shake noise. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Shake", meta = (ClampMin = "0"))
+	float CameraShakeFrequency = 14.f;
+
+	/** Trauma lost per second (1 = a full-strength shake dies out in a second). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Shake", meta = (ClampMin = "0.01"))
+	float CameraShakeDecay = 1.25f;
 
 	// ---- Aim camera (low over-the-rail view on the aimed side) ----
 
@@ -201,4 +222,6 @@ private:
 	float AimYawOffset = 0.f;  // look fore/aft of the beam while aiming
 	float ChaseArmCurrent = 0.f;
 	float ChaseFOVCurrent = 0.f;
+	float ShakeTrauma = 0.f;
+	float ShakeTime = 0.f;
 };

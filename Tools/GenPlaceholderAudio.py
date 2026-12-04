@@ -136,6 +136,43 @@ def cannon_boom(seconds=2.6):
     return lowpass(out, 5000)
 
 
+def hit_crunch(seconds=0.9):
+    """Splintering wood: a hard thud, then a burst of cracks ringing in plank-like resonances."""
+    rng = random.Random(31)
+    n = int(seconds * RATE)
+    excite = [0.0] * n
+    t = 0.0
+    while t < 0.35:
+        i = int(t * RATE)
+        excite[i] += rng.uniform(0.4, 1.0) * math.exp(-t / 0.12)
+        t += rng.uniform(0.002, 0.018)
+    cracks = [a + b + c for a, b, c in zip(resonator(excite, 420, 7), resonator(excite, 900, 9), resonator(excite, 2100, 6))]
+    noise = [rng.uniform(-1, 1) for _ in range(n)]
+    grit = highpass(noise, 1500)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        thud = math.sin(2 * math.pi * (90 - 40 * min(1.0, t / 0.15)) * t) * math.exp(-t / 0.07)
+        out.append(1.2 * thud + 2.0 * cracks[i] + 0.35 * grit[i] * math.exp(-t / 0.05))
+    return lowpass(out, 6000)
+
+
+def splash(seconds=1.6):
+    """Round shot into the sea: a short plop, then a falling hiss of spray."""
+    rng = random.Random(41)
+    n = int(seconds * RATE)
+    noise = [rng.uniform(-1, 1) for _ in range(n)]
+    hiss = lowpass(highpass(noise, 700), 5000)
+    body = lowpass(noise, 400)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        plop = math.sin(2 * math.pi * (180 + 300 * t) * t) * math.exp(-t / 0.05)
+        rain = hiss[i] * min(1.0, t / 0.08) * math.exp(-t / 0.45)
+        out.append(0.9 * plop + 1.6 * body[i] * math.exp(-t / 0.12) + 0.8 * rain)
+    return out
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "Content", "Tidebound", "Audio")
@@ -144,6 +181,8 @@ def main():
     write_wav(os.path.join(out_dir, "S_HullCreak.wav"), hull_creak())
     write_wav(os.path.join(out_dir, "S_SailFlapLoop.wav"), sail_flap_loop())
     write_wav(os.path.join(out_dir, "S_CannonBoom.wav"), cannon_boom())
+    write_wav(os.path.join(out_dir, "S_HitCrunch.wav"), hit_crunch())
+    write_wav(os.path.join(out_dir, "S_Splash.wav"), splash())
 
 
 if __name__ == "__main__":

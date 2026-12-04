@@ -4,6 +4,7 @@
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBBroadsideComponent.h"
+#include "Ships/TBHullComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -92,6 +93,10 @@ void UTBShipEffectsComponent::BeginPlay()
 			Broadside->OnGunFired.AddDynamic(this, &UTBShipEffectsComponent::HandleGunFired);
 		}
 	}
+	if (UTBHullComponent* ShipHull = Ship->GetHull())
+	{
+		ShipHull->OnHullHit.AddDynamic(this, &UTBShipEffectsComponent::HandleHullHit);
+	}
 }
 
 void UTBShipEffectsComponent::HandleGunFired(UTBBroadsideComponent* Broadside, USceneComponent* GunPort, FVector LaunchVelocity)
@@ -110,6 +115,41 @@ void UTBShipEffectsComponent::HandleGunFired(UTBBroadsideComponent* Broadside, U
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, CannonFireSound, Muzzle, FRotator::ZeroRotator, CannonVolume,
 			FMath::FRandRange(CannonPitchRange.X, CannonPitchRange.Y), 0.f, nullptr, nullptr, GetOwner());
+	}
+	ShakeLocalCamera(FireShakePerGun);
+}
+
+void UTBShipEffectsComponent::HandleHullHit(UTBHullComponent* Hull, FVector WorldLocation, float Damage, bool bOpenedLeak)
+{
+	const ATBShip* Ship = GetShip();
+	if (!Ship)
+	{
+		return;
+	}
+	if (SplinterSystem)
+	{
+		// The hit event carries no normal: point the splinters straight out from the keel line, a little upward.
+		FVector Out = WorldLocation - Ship->GetActorLocation();
+		Out -= FVector::DotProduct(Out, Ship->GetActorForwardVector()) * Ship->GetActorForwardVector();
+		Out.Z = 0.f;
+		const FVector Dir = Out.IsNearlyZero() ? Ship->GetActorRightVector() : Out.GetSafeNormal();
+		FRotator Rotation = Dir.Rotation();
+		Rotation.Pitch = SplinterUpAngle;
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SplinterSystem, WorldLocation, Rotation, FVector::OneVector, /*bAutoDestroy*/ true);
+	}
+	if (HitCrunchSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, HitCrunchSound, WorldLocation, FRotator::ZeroRotator, HitCrunchVolume,
+			FMath::FRandRange(HitCrunchPitchRange.X, HitCrunchPitchRange.Y), 0.f, nullptr, nullptr, GetOwner());
+	}
+	ShakeLocalCamera(HitShake);
+}
+
+void UTBShipEffectsComponent::ShakeLocalCamera(float Strength) const
+{
+	if (ATBShip* Ship = GetShip(); Ship && Ship->IsLocallyControlled() && Strength > 0.f)
+	{
+		Ship->AddCameraShake(Strength);
 	}
 }
 

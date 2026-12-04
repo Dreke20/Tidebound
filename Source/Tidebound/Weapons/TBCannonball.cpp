@@ -7,6 +7,11 @@
 #include "World/TBWaterQuery.h"
 #include "Ships/TBHullComponent.h"
 #include "WaterBodyComponent.h"
+#include "Kismet/GameplayStatics.h"
+// UE 5.8's own Niagara headers trip C4996 (GetAssetRegistryTags overrides); not our code.
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+#include "NiagaraFunctionLibrary.h"
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "Tidebound.h"
 
 namespace
@@ -125,6 +130,19 @@ void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
 			GetGameTimeSinceCreation());
 	}
 #endif
+
+	if (Result == ETBShotResult::HitWater)
+	{
+		if (SplashSystem)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SplashSystem, Hit.ImpactPoint, FRotator::ZeroRotator, FVector::OneVector, /*bAutoDestroy*/ true);
+		}
+		if (SplashSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, SplashSound, Hit.ImpactPoint, FRotator::ZeroRotator, SplashVolume,
+				FMath::FRandRange(SplashPitchRange.X, SplashPitchRange.Y));
+		}
+	}
 
 	if (Result == ETBShotResult::HitActor && HasAuthority())
 	{

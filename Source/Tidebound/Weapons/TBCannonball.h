@@ -8,6 +8,8 @@ class UProjectileMovementComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 class UWaterBodyComponent;
+class UNiagaraSystem;
+class USoundBase;
 
 UENUM(BlueprintType)
 enum class ETBShotResult : uint8
@@ -23,7 +25,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCann
  * Ballistic round shot. Spawned by UTBBroadsideComponent with a world-space launch velocity (gun direction x muzzle
  * speed + ship velocity). Gravity, no bounce. Ignores the ship that fired it. Lands in the sea when it dips below the
  * wave surface at its position.
- * A hit on an actor with a UTBHullComponent calls its ApplyHit. T15 adds splash / splinter feedback.
+ * A hit on an actor with a UTBHullComponent calls its ApplyHit (the ship's effects component plays the splinters).
+ * A miss into the sea plays SplashSystem / SplashSound here.
  */
 UCLASS()
 class TIDEBOUND_API ATBCannonball : public AActor
@@ -65,6 +68,19 @@ protected:
 	/** Seconds before an airborne shot removes itself. */
 	UPROPERTY(EditDefaultsOnly, Category = "Cannonball", meta = (ClampMin = "0.1", Units = "Seconds"))
 	float MaxLifetime = 10.f;
+
+	/** Water column where the shot lands in the sea (points up, +Z). Set in BP_Cannonball. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cannonball|Effects")
+	TObjectPtr<UNiagaraSystem> SplashSystem;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cannonball|Effects")
+	TObjectPtr<USoundBase> SplashSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cannonball|Effects", meta = (ClampMin = "0"))
+	float SplashVolume = 0.8f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cannonball|Effects", meta = (ClampMin = "0.1"))
+	FVector2D SplashPitchRange = FVector2D(0.85, 1.15);
 
 	/** Use the cheaper simple-wave water query for the splash test. */
 	UPROPERTY(EditDefaultsOnly, Category = "Cannonball")

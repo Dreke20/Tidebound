@@ -143,23 +143,57 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 
 	Pen.Y += Bar.Y + LineH * 0.4f;
 
-	// --- Hull (text for now; T15 turns this into bars) -----------------------------
-	if (const UTBHullComponent* Hull = Ship->GetHull())
+	// --- Status bars: reload (both sides), hull, flooding ---------------------------
+	const FVector2f SBar(StatusBarSize);
+	const FSlateFontInfo SmallFont = FCoreStyle::GetDefaultFontStyle("Bold", FMath::Max(8, FontSize - 4));
+	const float RowH = FMath::Max(SBar.Y, SmallFont.Size * 1.4f) + 4.f;
+	auto StatusRow = [&](const FString& Label, float Fraction, const FLinearColor& Fill, const FString& After)
 	{
-		const bool bDamaged = Hull->GetHullHP() < Hull->GetMaxHullHP() || Hull->GetFlooding() > 0.f || Hull->GetLeaks().Num() > 0;
-		if (!Hull->IsAfloat())
+		FSlateDrawElement::MakeText(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(FVector2f(StatusLabelWidth, RowH), FSlateLayoutTransform(Pen)),
+			Label, SmallFont, ESlateDrawEffect::None, TextColor);
+		const FVector2f BarPos = Pen + FVector2f(StatusLabelWidth, (RowH - 4.f - SBar.Y) * 0.5f + 1.f);
+		Box(BarPos, SBar, FLinearColor(0.f, 0.f, 0.f, 0.45f));
+		Box(BarPos, FVector2f(SBar.X * FMath::Clamp(Fraction, 0.f, 1.f), SBar.Y), Fill);
+		if (!After.IsEmpty())
 		{
-			Text(Hull->GetHullState() == ETBHullState::Sinking ? TEXT("SINKING") : TEXT("Sunk - respawning"), Pen, IronsColor);
-			Pen.Y += LineH;
+			FSlateDrawElement::MakeText(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(FVector2f(300.f, RowH), FSlateLayoutTransform(Pen + FVector2f(StatusLabelWidth + SBar.X + 8.f, 0.f))),
+				After, SmallFont, ESlateDrawEffect::None, TextColor);
 		}
-		else if (bDamaged)
+		Pen.Y += RowH;
+	};
+
+	for (const ETBBroadsideSide BroadsideSide : { ETBBroadsideSide::Port, ETBBroadsideSide::Starboard })
+	{
+		if (const UTBBroadsideComponent* Broadside = Ship->GetBroadside(BroadsideSide))
 		{
-			const FString Repair = Hull->IsRepairing() ? FString::Printf(TEXT("  repairing %d%%"), FMath::RoundToInt(Hull->GetRepairProgress() * 100.f)) : FString();
-			Text(FString::Printf(TEXT("Hull %.0f/%.0f  Flood %d%%  Leaks %d%s"), Hull->GetHullHP(), Hull->GetMaxHullHP(),
-				FMath::RoundToInt(Hull->GetFlooding() * 100.f), Hull->GetLeaks().Num(), *Repair), Pen, TextColor);
-			Pen.Y += LineH;
+			const bool bReady = Broadside->IsLoaded();
+			StatusRow(BroadsideSide == ETBBroadsideSide::Port ? TEXT("Port") : TEXT("Stbd"), bReady ? 1.f : Broadside->GetReloadFraction(),
+				bReady ? ReloadReadyColor : ReloadingColor, bReady ? TEXT("ready") : FString());
 		}
 	}
+
+	if (const UTBHullComponent* Hull = Ship->GetHull())
+	{
+		const float HP = Hull->GetMaxHullHP() > 0.f ? Hull->GetHullHP() / Hull->GetMaxHullHP() : 0.f;
+		StatusRow(TEXT("Hull"), HP, FLinearColor::LerpUsingHSV(IronsColor, HullColor, FMath::Clamp(HP, 0.f, 1.f)),
+			FString::Printf(TEXT("%.0f"), Hull->GetHullHP()));
+
+		FString FloodNote;
+		if (!Hull->IsAfloat())
+		{
+			FloodNote = Hull->GetHullState() == ETBHullState::Sinking ? TEXT("SINKING") : TEXT("Sunk - respawning");
+		}
+		else if (Hull->IsRepairing())
+		{
+			FloodNote = FString::Printf(TEXT("%d leak(s), repairing %d%%"), Hull->GetLeaks().Num(), FMath::RoundToInt(Hull->GetRepairProgress() * 100.f));
+		}
+		else if (Hull->GetLeaks().Num() > 0)
+		{
+			FloodNote = FString::Printf(TEXT("%d leak(s) - R to repair"), Hull->GetLeaks().Num());
+		}
+		StatusRow(TEXT("Flood"), Hull->GetFlooding(), FloodColor, FloodNote);
+	}
+	Pen.Y += LineH * 0.3f;
 
 	// --- Aim mode -----------------------------------------------------------------
 	if (Ship->IsAiming())

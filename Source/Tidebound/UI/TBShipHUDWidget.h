@@ -11,7 +11,8 @@ class ATBShip;
  * - wind dial (ship points up, arrow shows where the wind blows from, coloured by sail efficiency)
  * - point-of-sail label, speed
  * - sail level (target step + current level bar)
- * WBP_ShipHUD is an empty child for later styling. Reload / hull / flooding bars come in T15.
+ * - port and starboard reload bars, hull HP bar, flooding bar (with leaks / repair / sinking status)
+ * WBP_ShipHUD is an empty child for later styling.
  */
 UCLASS()
 class TIDEBOUND_API UTBShipHUDWidget : public UUserWidget
@@ -37,7 +38,7 @@ protected:
 
 	/** Dial centre, measured from the bottom-left corner of the screen (Y up). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout")
-	FVector2D DialOffset = FVector2D(130.0, 150.0);
+	FVector2D DialOffset = FVector2D(130.0, 200.0);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout", meta = (ClampMin = "10"))
 	float DialRadius = 70.f;
@@ -47,6 +48,29 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout")
 	FVector2D SailBarSize = FVector2D(160.0, 12.0);
+
+	/** Reload / hull / flooding bars. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout")
+	FVector2D StatusBarSize = FVector2D(160.0, 10.0);
+
+	/** Space for the label left of each status bar. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Layout", meta = (ClampMin = "0"))
+	float StatusLabelWidth = 70.f;
+
+	/** Reload bar when the side is loaded. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor ReloadReadyColor = FLinearColor(1.f, 0.75f, 0.2f);
+
+	/** Reload bar while the side reloads. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor ReloadingColor = FLinearColor(0.55f, 0.55f, 0.55f);
+
+	/** Hull bar at full HP (blends toward IronsColor as HP drops). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor HullColor = FLinearColor(0.85f, 0.8f, 0.7f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor FloodColor = FLinearColor(0.15f, 0.55f, 1.f);
 
 	/** Arrow colour when the sails can't draw (in irons). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")

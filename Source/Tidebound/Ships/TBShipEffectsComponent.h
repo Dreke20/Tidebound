@@ -11,6 +11,7 @@ class USoundBase;
 class UAudioComponent;
 class UStaticMeshComponent;
 class UTBBroadsideComponent;
+class UTBHullComponent;
 
 /**
  * Cosmetic ship feedback, driven only by reading ship state (never writes it), so it runs the same on every machine:
@@ -18,7 +19,9 @@ class UTBBroadsideComponent;
  * - a one-shot bow spray when the bow drops sharply into a wave,
  * - sail visual: the sail mesh shortens with SailLevel, bellies out with Efficiency and flutters when luffing,
  * - sounds: wind loop scaled by speed, random hull creaks (more often in a seaway), sail flap loop when luffing,
- * - per gun: muzzle flash + smoke and a cannon boom (from the broadsides' OnGunFired).
+ * - per gun: muzzle flash + smoke and a cannon boom (from the broadsides' OnGunFired),
+ * - per hull hit: wood splinters and a crunch (from the hull's OnHullHit),
+ * - camera shake when this ship fires or is hit, only on the machine that controls it.
  * Every asset is optional; missing ones are skipped.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
@@ -156,6 +159,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Guns", meta = (ClampMin = "0.1"))
 	FVector2D CannonPitchRange = FVector2D(0.85, 1.1);
 
+	// ---- Hits ----
+
+	/** One-shot wood splinters at the hit point, pointing out of the hull (+X). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Hits")
+	TObjectPtr<UNiagaraSystem> SplinterSystem;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Hits")
+	TObjectPtr<USoundBase> HitCrunchSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Hits", meta = (ClampMin = "0"))
+	float HitCrunchVolume = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Hits", meta = (ClampMin = "0.1"))
+	FVector2D HitCrunchPitchRange = FVector2D(0.85, 1.15);
+
+	/** Splinters leave the hull angled this far above horizontal. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Hits", meta = (Units = "Degrees"))
+	float SplinterUpAngle = 20.f;
+
+	// ---- Camera shake (only for the locally controlled ship) ----
+
+	/** Shake added per gun fired (a full broadside ripples several of these). See ATBShip::AddCameraShake. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Shake", meta = (ClampMin = "0", ClampMax = "1"))
+	float FireShakePerGun = 0.15f;
+
+	/** Shake added per hit taken. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Shake", meta = (ClampMin = "0", ClampMax = "1"))
+	float HitShake = 0.6f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -168,6 +200,12 @@ private:
 
 	UFUNCTION()
 	void HandleGunFired(UTBBroadsideComponent* Broadside, USceneComponent* GunPort, FVector LaunchVelocity);
+
+	UFUNCTION()
+	void HandleHullHit(UTBHullComponent* Hull, FVector WorldLocation, float Damage, bool bOpenedLeak);
+
+	/** Kicks the camera if this ship is the local player's. */
+	void ShakeLocalCamera(float Strength) const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> BowWaveComponent;

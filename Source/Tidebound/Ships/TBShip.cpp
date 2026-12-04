@@ -118,6 +118,11 @@ void ATBShip::SetAiming(bool bNewAiming)
 	bAiming = bNewAiming;
 }
 
+void ATBShip::AddCameraShake(float Strength)
+{
+	ShakeTrauma = FMath::Clamp(ShakeTrauma + Strength, 0.f, 1.f);
+}
+
 void ATBShip::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -184,6 +189,20 @@ void ATBShip::UpdateChaseCamera(float DeltaSeconds)
 	ChaseFOVCurrent = FMath::FInterpTo(ChaseFOVCurrent, TargetFOV, DeltaSeconds, SpeedEffectInterpSpeed);
 	CameraArm->TargetArmLength = FMath::Lerp(ChaseArmCurrent, AimArmLength, Blend);
 	ChaseCamera->SetFieldOfView(FMath::Lerp(ChaseFOVCurrent, AimFOV, Blend));
+
+	// Shake: noise offsets on the camera itself (relative to the arm), so it never fights the arm's own rotation.
+	ShakeTrauma = FMath::Max(0.f, ShakeTrauma - CameraShakeDecay * DeltaSeconds);
+	if (ShakeTrauma > 0.f)
+	{
+		ShakeTime += DeltaSeconds * CameraShakeFrequency;
+		const float Amp = CameraShakeMaxDeg * ShakeTrauma * ShakeTrauma;
+		ChaseCamera->SetRelativeRotation(FRotator(FMath::PerlinNoise1D(ShakeTime) * Amp,
+			FMath::PerlinNoise1D(ShakeTime + 37.1f) * Amp, FMath::PerlinNoise1D(ShakeTime + 91.7f) * Amp * 0.5f));
+	}
+	else if (!ChaseCamera->GetRelativeRotation().IsNearlyZero())
+	{
+		ChaseCamera->SetRelativeRotation(FRotator::ZeroRotator);
+	}
 
 	// Keep the controller's view rotation in step with the camera.
 	if (AController* C = GetController())
