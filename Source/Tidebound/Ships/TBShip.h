@@ -97,6 +97,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ChaseArmLength = 1800.f;
 
+	/** Spring-arm camera lag: higher follows the ship more tightly. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (ClampMin = "0"))
+	float ChaseCameraLagSpeed = 4.f;
+
 	/** Extra arm length at top speed, as a fraction (0.2 = +20%). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (ClampMin = "0"))
 	float ArmLengthBoostAtTopSpeed = 0.2f;

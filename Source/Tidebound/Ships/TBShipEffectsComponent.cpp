@@ -53,7 +53,7 @@ void UTBShipEffectsComponent::BeginPlay()
 	}
 	if (SailFlapSound)
 	{
-		FlapComponent = UGameplayStatics::SpawnSoundAttached(SailFlapSound, Hull, NAME_None, FVector(0.0, 0.0, 600.0), FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+		FlapComponent = UGameplayStatics::SpawnSoundAttached(SailFlapSound, Hull, NAME_None, SailFlapOffset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
 			true, 1.f, 1.f, 0.f, nullptr, nullptr, false);
 		if (FlapComponent)
 		{
@@ -194,7 +194,7 @@ void UTBShipEffectsComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	bHasLastAttitude = true;
 
 	const UTBSailComponent* Sails = Ship->GetSails();
-	const bool bLuffingNow = Sails && Sails->GetSailLevel() > 0.1f && Sails->GetEfficiency() < LuffEfficiency;
+	const bool bLuffingNow = Sails && Sails->GetSailLevel() > LuffMinSailLevel && Sails->GetEfficiency() < LuffEfficiency;
 
 	UpdateWater(*Ship, SpeedFraction, PitchRate, DeltaTime);
 	UpdateSail(*Ship, DeltaTime);
@@ -246,7 +246,7 @@ void UTBShipEffectsComponent::UpdateSail(const ATBShip& Ship, float DeltaTime)
 	}
 
 	const float Level = FMath::Clamp(Sails->GetSailLevel(), 0.f, 1.f);
-	const bool bLuffingNow = Level > 0.1f && Sails->GetEfficiency() < LuffEfficiency;
+	const bool bLuffingNow = Level > LuffMinSailLevel && Sails->GetEfficiency() < LuffEfficiency;
 
 	const float TargetHeight = FMath::Lerp(FurledHeightScale, 1.f, Level);
 	const float TargetBelly = bLuffingNow ? 0.f : FMath::Clamp(Sails->GetEfficiency(), 0.f, 1.f) * Level;
@@ -298,7 +298,7 @@ void UTBShipEffectsComponent::UpdateSound(float SpeedFraction, float MotionRate,
 		{
 			const AActor* Owner = GetOwner();
 			UGameplayStatics::PlaySoundAtLocation(this, CreakSound, Owner->GetActorLocation(), FRotator::ZeroRotator,
-				CreakVolume * FMath::FRandRange(0.7f, 1.f), FMath::FRandRange(0.85f, 1.15f), 0.f, nullptr, nullptr, Owner);
+				CreakVolume * FMath::FRandRange(CreakVolumeJitter.X, CreakVolumeJitter.Y), FMath::FRandRange(CreakPitchRange.X, CreakPitchRange.Y), 0.f, nullptr, nullptr, Owner);
 			CreakTimer = FMath::FRandRange(CreakIntervalMin, CreakIntervalMax);
 		}
 	}

@@ -45,6 +45,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cannonball")
 	AActor* GetFiringShip() const { return FiringShip.Get(); }
 
+	/** Collision radius (cm). The broadside's arc preview traces with the same radius. */
+	UFUNCTION(BlueprintPure, Category = "Cannonball")
+	float GetCollisionRadius() const;
+
 	/** Fired once when the shot ends (hit, splash or expiry), before it is destroyed. */
 	UPROPERTY(BlueprintAssignable, Category = "Cannonball")
 	FTBCannonballImpactEvent OnImpact;

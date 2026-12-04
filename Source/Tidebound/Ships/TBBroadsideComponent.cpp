@@ -234,7 +234,9 @@ bool UTBBroadsideComponent::PredictArc(TArray<FVector>& OutPoints, FVector& OutL
 	}
 
 	const FVector Barrel = GetGunDirection(Port);
-	FPredictProjectilePathParams Params(/*radius*/ 10.f, GetMuzzleLocation(Port, Barrel), GetLaunchVelocity(Barrel), ArcMaxFlightTime);
+	const UTBShipData* Data = GetShipData();
+	const ATBCannonball* Ball = Data->CannonballClass ? Data->CannonballClass->GetDefaultObject<ATBCannonball>() : nullptr;
+	FPredictProjectilePathParams Params(Ball ? Ball->GetCollisionRadius() : 0.f, GetMuzzleLocation(Port, Barrel), GetLaunchVelocity(Barrel), ArcMaxFlightTime);
 	Params.bTraceWithCollision = true;
 	Params.bTraceWithChannel = false;
 	Params.ObjectTypes = { UEngineTypes::ConvertToObjectType(ECC_WorldStatic), UEngineTypes::ConvertToObjectType(ECC_Pawn) };

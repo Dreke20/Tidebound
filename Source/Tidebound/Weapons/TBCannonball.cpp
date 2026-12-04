@@ -29,7 +29,7 @@ ATBCannonball::ATBCannonball()
 	PrimaryActorTick.TickGroup = TG_PostPhysics; // after the projectile has moved this frame
 
 	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
-	Collision->InitSphereRadius(10.f);
+	Collision->InitSphereRadius(10.f); // spec ~10 cm; tune SphereRadius on BP_Cannonball's Collision
 	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Collision->SetCollisionObjectType(ECC_WorldDynamic);
 	Collision->SetCollisionResponseToAllChannels(ECR_Block);
@@ -65,6 +65,11 @@ void ATBCannonball::InitShot(const FVector& LaunchVelocity, float InDamage, AAct
 	{
 		Collision->IgnoreActorWhenMoving(InFiringShip, true);
 	}
+}
+
+float ATBCannonball::GetCollisionRadius() const
+{
+	return Collision ? Collision->GetScaledSphereRadius() : 0.f;
 }
 
 void ATBCannonball::BeginPlay()

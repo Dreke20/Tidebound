@@ -5,9 +5,18 @@
 #include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
 
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
+
 namespace TBShipMovement
 {
 	constexpr float CmPerMeter = 100.f;
+
+	TAutoConsoleVariable<int32> CVarShowSamples(
+		TEXT("tb.ShowSamples"),
+		0,
+		TEXT("1 = draw each ship's wave sample points: a sphere at the sampled water height (bow red, stern blue, port green, starboard yellow) joined to the hull."),
+		ECVF_Cheat);
 }
 
 UTBShipMovementComponent::UTBShipMovementComponent()
@@ -165,6 +174,16 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		const float H = GetWaterHeightAt(WorldPoint);
 		Heights.Add(H);
 		SumHeight += H;
+#if ENABLE_DRAW_DEBUG
+		if (TBShipMovement::CVarShowSamples.GetValueOnGameThread() != 0)
+		{
+			static const FColor SampleColors[] = { FColor::Red, FColor::Blue, FColor::Green, FColor::Yellow };
+			const FColor Color = SampleColors[(Heights.Num() - 1) % UE_ARRAY_COUNT(SampleColors)];
+			const FVector OnWater(WorldPoint.X, WorldPoint.Y, H);
+			DrawDebugSphere(GetWorld(), OnWater, 40.f, 8, Color, false, -1.f, SDPG_Foreground, 2.f);
+			DrawDebugLine(GetWorld(), FVector(WorldPoint.X, WorldPoint.Y, Location.Z), OnWater, Color, false, -1.f, SDPG_Foreground, 2.f);
+		}
+#endif
 	}
 	const int32 NumSamples = Heights.Num();
 	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : GetWaterHeightAt(Location);
@@ -192,7 +211,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const float NewZ = FMath::FInterpTo(Location.Z, TargetZ, DeltaTime, Data->HeightInterpSpeed);
 	CurrentPitch = FMath::FInterpTo(CurrentPitch, TargetPitch, DeltaTime, Data->TiltInterpSpeed);
 	CurrentWaveRoll = FMath::FInterpTo(CurrentWaveRoll, TargetRoll, DeltaTime, Data->TiltInterpSpeed);
-	CurrentListRoll = FMath::FInterpTo(CurrentListRoll, ListRollDeg, DeltaTime, Data->TiltInterpSpeed * 0.5f);
+	CurrentListRoll = FMath::FInterpTo(CurrentListRoll, ListRollDeg, DeltaTime, Data->ListInterpSpeed);
 
 	// 3. Sail + rudder.
 	const float Mass = FMath::Max(1.f, Data->Mass);

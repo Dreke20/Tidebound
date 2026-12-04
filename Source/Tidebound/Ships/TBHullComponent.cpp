@@ -259,8 +259,8 @@ void UTBHullComponent::UpdateSinking(float DeltaTime, const UTBShipData& Data)
 	SinkElapsed += DeltaTime;
 	const float Alpha = FMath::Clamp(SinkElapsed / Data.SinkDuration, 0.f, 1.f);
 	// Slow start, then the hull goes quickly once it has lost its buoyancy.
-	const float Depth = FMath::InterpEaseIn(0.f, 1.f, Alpha, 2.5f);
-	const float Tilt = FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f);
+	const float Depth = FMath::InterpEaseIn(0.f, 1.f, Alpha, Data.SinkDepthEaseExponent);
+	const float Tilt = FMath::InterpEaseInOut(0.f, 1.f, Alpha, Data.SinkTiltEaseExponent);
 
 	if (ATBShip* Ship = GetShip())
 	{

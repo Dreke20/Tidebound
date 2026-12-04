@@ -47,7 +47,7 @@ ATBShip::ATBShip()
 	CameraArm->bInheritYaw = false;
 	CameraArm->bInheritRoll = false;
 	CameraArm->bEnableCameraLag = true;
-	CameraArm->CameraLagSpeed = 4.f;
+	CameraArm->CameraLagSpeed = ChaseCameraLagSpeed;
 	CameraArm->bDoCollisionTest = true;
 
 	ChaseCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ChaseCamera"));
@@ -188,6 +188,7 @@ void ATBShip::UpdateChaseCamera(float DeltaSeconds)
 	ChaseArmCurrent = FMath::FInterpTo(ChaseArmCurrent, TargetArm, DeltaSeconds, SpeedEffectInterpSpeed);
 	ChaseFOVCurrent = FMath::FInterpTo(ChaseFOVCurrent, TargetFOV, DeltaSeconds, SpeedEffectInterpSpeed);
 	CameraArm->TargetArmLength = FMath::Lerp(ChaseArmCurrent, AimArmLength, Blend);
+	CameraArm->CameraLagSpeed = ChaseCameraLagSpeed;
 	ChaseCamera->SetFieldOfView(FMath::Lerp(ChaseFOVCurrent, AimFOV, Blend));
 
 	// Shake: noise offsets on the camera itself (relative to the arm), so it never fights the arm's own rotation.

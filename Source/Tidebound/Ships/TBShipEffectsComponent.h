@@ -91,6 +91,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0", ClampMax = "1"))
 	float LuffEfficiency = 0.1f;
 
+	/** Sail must be raised past this level to luff (a furled sail can't flap). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0", ClampMax = "1"))
+	float LuffMinSailLevel = 0.1f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0", Units = "Degrees"))
 	float LuffFlutterDeg = 4.f;
 
@@ -136,12 +140,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0"))
 	float CreakVolume = 0.7f;
 
+	/** Each creak's volume is CreakVolume times a random value in this range. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0"))
+	FVector2D CreakVolumeJitter = FVector2D(0.7, 1.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0.1"))
+	FVector2D CreakPitchRange = FVector2D(0.85, 1.15);
+
 	/** Looping canvas flap while luffing (mark the sound wave as looping). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound")
 	TObjectPtr<USoundBase> SailFlapSound;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound", meta = (ClampMin = "0", Units = "Seconds"))
 	float SailFlapFadeTime = 0.4f;
+
+	/** Where the flap sound sits, relative to the hull (cm): up in the rig. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sound")
+	FVector SailFlapOffset = FVector(0.0, 0.0, 600.0);
 
 	// ---- Guns ----
 

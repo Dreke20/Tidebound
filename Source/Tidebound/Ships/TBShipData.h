@@ -109,6 +109,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
 	float TiltInterpSpeed = 2.5f;
 
+	/** How fast the hull settles into a flooding list (slower than wave tilt, so a list creeps in). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
+	float ListInterpSpeed = 1.25f;
+
 	// ---------- Broadsides ----------
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))
@@ -206,4 +210,12 @@ public:
 	/** Extra roll toward the more-flooded side by the end of the sink. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "0", Units = "Degrees"))
 	float SinkRollDeg = 35.f;
+
+	/** Ease-in exponent of the sink depth: higher = longer slow start, then a faster plunge. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "1"))
+	float SinkDepthEaseExponent = 2.5f;
+
+	/** Ease-in-out exponent of the sink pitch/roll. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "1"))
+	float SinkTiltEaseExponent = 2.f;
 };
