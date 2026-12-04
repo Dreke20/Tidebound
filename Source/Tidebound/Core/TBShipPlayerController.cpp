@@ -10,6 +10,7 @@
 #include "UI/TBShipHUDWidget.h"
 #include "UI/TBOnFootHUDWidget.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Building/TBBuildComponent.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
@@ -122,6 +123,22 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(DrinkAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnDrink);
 	}
+	if (BuildAction)
+	{
+		EIC->BindAction(BuildAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnBuild);
+	}
+	if (BuildRotateAction)
+	{
+		EIC->BindAction(BuildRotateAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnBuildRotate);
+	}
+	if (PlaceAction)
+	{
+		EIC->BindAction(PlaceAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnPlace);
+	}
+	if (CancelAction)
+	{
+		EIC->BindAction(CancelAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnCancel);
+	}
 	if (ToggleViewAction)
 	{
 		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
@@ -233,6 +250,40 @@ void ATBShipPlayerController::OnEat(const FInputActionValue& Value)
 	if (ATBCharacter* Char = GetCharacter())
 	{
 		Char->Eat();
+	}
+}
+
+void ATBShipPlayerController::OnBuild(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->GetBuild()->CycleBuildMode();
+	}
+}
+
+void ATBShipPlayerController::OnBuildRotate(const FInputActionValue& Value)
+{
+	const float Steps = Value.Get<float>();
+	ATBCharacter* Char = GetCharacter();
+	if (Char && !FMath::IsNearlyZero(Steps))
+	{
+		Char->GetBuild()->RotateGhost(Steps);
+	}
+}
+
+void ATBShipPlayerController::OnPlace(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->GetBuild()->ConfirmPlace();
+	}
+}
+
+void ATBShipPlayerController::OnCancel(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->GetBuild()->CancelBuild();
 	}
 }
 

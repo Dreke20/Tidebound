@@ -1,0 +1,373 @@
+#include "Building/TBBuildComponent.h"
+#include "Building/TBBuildableData.h"
+#include "Building/TBCampPiece.h"
+#include "Characters/TBCharacter.h"
+#include "Characters/TBCharacterData.h"
+#include "Characters/TBCharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Resources/TBInventoryComponent.h"
+#include "World/TBIsland.h"
+#include "World/TBWaterQuery.h"
+#include "WaterBodyComponent.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Tidebound.h"
+
+#define LOCTEXT_NAMESPACE "TBBuild"
+
+UTBBuildComponent::UTBBuildComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+}
+
+ATBCharacter* UTBBuildComponent::GetCharacter() const
+{
+	return Cast<ATBCharacter>(GetOwner());
+}
+
+const TArray<TObjectPtr<UTBBuildableData>>& UTBBuildComponent::GetBuildables() const
+{
+	static const TArray<TObjectPtr<UTBBuildableData>> None;
+	const ATBCharacter* Character = GetCharacter();
+	const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+	return Data ? Data->Buildables : None;
+}
+
+UTBBuildableData* UTBBuildComponent::GetSelected() const
+{
+	const TArray<TObjectPtr<UTBBuildableData>>& List = GetBuildables();
+	return List.IsValidIndex(SelectedIndex) ? List[SelectedIndex].Get() : nullptr;
+}
+
+bool UTBBuildComponent::CanAfford(const UTBBuildableData* Buildable) const
+{
+	const ATBCharacter* Character = GetCharacter();
+	const UTBInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
+	return Buildable && Inventory && Inventory->HasAll(Buildable->Cost);
+}
+
+void UTBBuildComponent::CycleBuildMode()
+{
+	const int32 Num = GetBuildables().Num();
+	if (Num == 0)
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("%s: nothing to build (UTBCharacterData::Buildables is empty)"), *GetNameSafe(GetOwner()));
+		return;
+	}
+	if (!IsBuilding())
+	{
+		SelectPiece(0);
+	}
+	else if (SelectedIndex + 1 < Num)
+	{
+		SelectPiece(SelectedIndex + 1);
+	}
+	else
+	{
+		CancelBuild();
+	}
+}
+
+void UTBBuildComponent::SelectPiece(int32 Index)
+{
+	const ATBCharacter* Character = GetCharacter();
+	if (!GetBuildables().IsValidIndex(Index) || !Character || Character->IsDead() || Character->IsAtHelm())
+	{
+		return;
+	}
+	if (!IsBuilding())
+	{
+		GhostYaw = 0.f;
+	}
+	SelectedIndex = Index;
+	DestroyGhost();
+	SpawnGhost();
+	UpdateGhost();
+}
+
+void UTBBuildComponent::CancelBuild()
+{
+	SelectedIndex = INDEX_NONE;
+	bHasSpot = false;
+	bPlacementValid = false;
+	InvalidReason = FText::GetEmpty();
+	DestroyGhost();
+}
+
+void UTBBuildComponent::RotateGhost(float Steps)
+{
+	if (IsBuilding())
+	{
+		GhostYaw = FRotator::NormalizeAxis(GhostYaw + FMath::Sign(Steps) * RotateStep);
+	}
+}
+
+bool UTBBuildComponent::ConfirmPlace()
+{
+	if (!IsBuilding() || !bHasSpot || !bPlacementValid)
+	{
+		return false;
+	}
+	const AActor* Piece = PlacePiece(GetSelected(), GhostLocation, GhostWorldYaw);
+	if (Piece && bExitAfterPlace)
+	{
+		CancelBuild();
+	}
+	return Piece != nullptr;
+}
+
+AActor* UTBBuildComponent::PlacePiece(UTBBuildableData* Buildable, FVector Location, float Yaw)
+{
+	ATBCharacter* Character = GetCharacter();
+	if (!Character || !Character->HasAuthority() || !Buildable || !Buildable->PieceClass)
+	{
+		return nullptr;
+	}
+	FVector Ground;
+	ATBIsland* Island = nullptr;
+	FText Reason;
+	if (!CheckPlacement(Buildable, Location, Ground, Island, Reason))
+	{
+		UE_LOG(LogTidebound, Log, TEXT("%s can't place %s: %s"), *Character->GetName(), *Buildable->GetName(), *Reason.ToString());
+		return nullptr;
+	}
+	UTBInventoryComponent* Inventory = Character->GetInventory();
+	for (const FTBResourceAmount& Amount : Buildable->Cost)
+	{
+		if (Amount.Resource && Amount.Count > 0)
+		{
+			Inventory->Remove(Amount.Resource, Amount.Count);
+		}
+	}
+	const FTransform Transform(FRotator(0.f, Yaw, 0.f), Ground);
+	AActor* Piece = GetWorld()->SpawnActorDeferred<AActor>(Buildable->PieceClass, Transform, nullptr, Character,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Piece)
+	{
+		return nullptr;
+	}
+	if (ATBCampPiece* CampPiece = Cast<ATBCampPiece>(Piece))
+	{
+		CampPiece->SetBuildable(Buildable);
+	}
+	Piece->FinishSpawning(Transform);
+	Piece->AttachToActor(Island, FAttachmentTransformRules::KeepWorldTransform); // rides the island's drift and tremors
+	UE_LOG(LogTidebound, Log, TEXT("%s built %s (%s) on %s at %s"), *Character->GetName(), *Piece->GetName(), *Buildable->GetCostString(),
+		*Island->GetName(), *Ground.ToCompactString());
+	OnPiecePlaced.Broadcast(Buildable, Piece);
+	CheckCamp();
+	return Piece;
+}
+
+void UTBBuildComponent::CheckCamp()
+{
+	if (!bCampEstablished && ATBCampPiece::FindTier1Camp(GetWorld()))
+	{
+		bCampEstablished = true;
+		CampEstablishedTime = GetWorld()->GetTimeSeconds();
+		UE_LOG(LogTidebound, Log, TEXT("%s: camp established (tier 1)"), *GetNameSafe(GetOwner()));
+	}
+}
+
+bool UTBBuildComponent::CheckPlacement(const UTBBuildableData* Buildable, const FVector& Location, FVector& OutGround, ATBIsland*& OutIsland,
+	FText& OutReason) const
+{
+	OutIsland = nullptr;
+	const ATBCharacter* Character = GetCharacter();
+	const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+	if (!Buildable || !Data)
+	{
+		OutReason = LOCTEXT("Nothing", "Nothing to build");
+		return false;
+	}
+	if (Buildable->Placement == ETBPlacement::Waterline)
+	{
+		OutReason = LOCTEXT("Waterline", "Can't build at the waterline yet");
+		return false;
+	}
+	const UTBCharacterMovementComponent* Move = Character->GetTBMovement();
+	if (Move && Move->IsOverboard())
+	{
+		OutReason = LOCTEXT("Swimming", "Can't build while swimming");
+		return false;
+	}
+
+	// The ground straight below the look point.
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBBuildGround), false, Character);
+	if (const AActor* GhostActor = Ghost.Get())
+	{
+		Params.AddIgnoredActor(GhostActor);
+	}
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, 100.f), Location - FVector(0.f, 0.f, 300.f), ECC_Visibility, Params))
+	{
+		OutReason = LOCTEXT("NoGround", "Look at the ground");
+		return false;
+	}
+	OutGround = Hit.ImpactPoint;
+	OutIsland = Cast<ATBIsland>(Hit.GetActor());
+	if (!OutIsland)
+	{
+		OutReason = LOCTEXT("NotIsland", "Build on open ground");
+		return false;
+	}
+	const float Dist2D = FVector::Dist2D(Character->GetActorLocation(), OutGround);
+	if (Dist2D > Data->BuildRange)
+	{
+		OutReason = LOCTEXT("TooFar", "Too far away");
+		return false;
+	}
+	if (Dist2D < Buildable->FootprintRadius + Character->GetCapsuleComponent()->GetScaledCapsuleRadius())
+	{
+		OutReason = LOCTEXT("TooNear", "Step back");
+		return false;
+	}
+	if (Hit.ImpactNormal.Z < FMath::Cos(FMath::DegreesToRadians(Buildable->MaxSlopeDeg)))
+	{
+		OutReason = LOCTEXT("Steep", "Too steep");
+		return false;
+	}
+	if (!OceanBody.IsValid())
+	{
+		OceanBody = TBWater::FindOceanBody(GetWorld());
+	}
+	const float Sea = TBWater::SampleHeight(OceanBody.Get(), OutGround, /*bSimpleWaves*/ false, -1.e6f);
+	if (OutGround.Z - Sea < Buildable->MinHeightAboveWater)
+	{
+		OutReason = LOCTEXT("Sea", "Too close to the sea");
+		return false;
+	}
+	for (TActorIterator<ATBCampPiece> It(GetWorld()); It; ++It)
+	{
+		if (It->IsGhost() || *It == Ghost.Get())
+		{
+			continue;
+		}
+		if (FVector::Dist2D(It->GetActorLocation(), OutGround) < Buildable->FootprintRadius + It->GetFootprintRadius())
+		{
+			const UTBBuildableData* Other = It->GetBuildable();
+			OutReason = FText::Format(LOCTEXT("Crowded", "Too close to the {0}"),
+				Other ? Other->GetDisplayNameOrName().ToLower() : FText::FromString(It->GetName()));
+			return false;
+		}
+	}
+	if (!CanAfford(Buildable))
+	{
+		OutReason = FText::Format(LOCTEXT("Cost", "Needs {0}"), FText::FromString(Buildable->GetCostString()));
+		return false;
+	}
+	OutReason = FText::GetEmpty();
+	return true;
+}
+
+void UTBBuildComponent::SpawnGhost()
+{
+	const UTBBuildableData* Buildable = GetSelected();
+	const ATBCharacter* Character = GetCharacter();
+	const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+	UClass* Class = Buildable ? (Buildable->GhostClass ? Buildable->GhostClass.Get() : Buildable->PieceClass.Get()) : nullptr;
+	if (!Class || !Data)
+	{
+		return;
+	}
+	const FTransform Transform(Character->GetActorLocation());
+	AActor* NewGhost = GetWorld()->SpawnActorDeferred<AActor>(Class, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!NewGhost)
+	{
+		return;
+	}
+	if (ATBCampPiece* Piece = Cast<ATBCampPiece>(NewGhost))
+	{
+		Piece->SetGhost(Data->BuildGhostMaterial);
+	}
+	else
+	{
+		NewGhost->SetActorEnableCollision(false);
+	}
+	NewGhost->FinishSpawning(Transform);
+	NewGhost->SetActorHiddenInGame(true); // until it has a spot
+	Ghost = NewGhost;
+}
+
+void UTBBuildComponent::DestroyGhost()
+{
+	if (AActor* Old = Ghost.Get())
+	{
+		Old->Destroy();
+	}
+	Ghost.Reset();
+}
+
+void UTBBuildComponent::UpdateGhost()
+{
+	ATBCharacter* Character = GetCharacter();
+	const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
+	const UTBBuildableData* Buildable = GetSelected();
+	if (!Character || !Data || !Buildable)
+	{
+		return;
+	}
+	FVector Eye, Dir;
+	Character->GetEyes(Eye, Dir);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBBuildLook), false, Character);
+	if (const AActor* GhostActor = Ghost.Get())
+	{
+		Params.AddIgnoredActor(GhostActor);
+	}
+	bHasSpot = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Dir * Data->BuildRange * LookTraceScale, ECC_Visibility, Params);
+	if (bHasSpot)
+	{
+		ATBIsland* Island = nullptr;
+		FVector Ground;
+		bPlacementValid = CheckPlacement(Buildable, Hit.ImpactPoint, Ground, Island, InvalidReason);
+		// Facing the builder (the piece's front is +X), plus the wheel's turn.
+		GhostWorldYaw = FRotator::NormalizeAxis(Dir.Rotation().Yaw + 180.f + GhostYaw);
+		GhostLocation = Hit.ImpactPoint;
+		if (Island || bPlacementValid)
+		{
+			GhostLocation = Ground;
+		}
+	}
+	else
+	{
+		bPlacementValid = false;
+		InvalidReason = LOCTEXT("LookGround", "Look at the ground");
+	}
+	if (AActor* GhostActor = Ghost.Get())
+	{
+		GhostActor->SetActorHiddenInGame(!bHasSpot);
+		GhostActor->SetActorLocationAndRotation(GhostLocation, FRotator(0.f, GhostWorldYaw, 0.f));
+		if (ATBCampPiece* Piece = Cast<ATBCampPiece>(GhostActor))
+		{
+			Piece->SetGhostColor(bPlacementValid ? GhostValidColor : GhostInvalidColor);
+		}
+	}
+}
+
+void UTBBuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!IsBuilding())
+	{
+		return;
+	}
+	const ATBCharacter* Character = GetCharacter();
+	if (!Character || Character->IsDead() || Character->IsAtHelm())
+	{
+		CancelBuild();
+		return;
+	}
+	if (Character->IsLocallyControlled())
+	{
+		UpdateGhost();
+	}
+}
+
+void UTBBuildComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	DestroyGhost();
+	Super::EndPlay(EndPlayReason);
+}
+
+#undef LOCTEXT_NAMESPACE

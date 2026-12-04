@@ -364,10 +364,42 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - Stranded (§1.7): any afloat ship or island bounds within `StrandedDistance` 60 m resets the 20 s clock, so swimming to the wreck is safe. When it runs out you go to the nearer of the land respawn and the afloat home ship. With neither, you go to the nearest afloat ship, or keep treading water while the home ship respawns.
     - Tested in PIE: decay; eating with nothing carried is refused, eating cooked food gives +30; chill while swimming; death ashore and at sea; the satchel attached to the island and floating; respawn on Beach_Log; picking up the satchel; stranded 300 m out → aboard the nearer sloop; HUD gauges, danger needle and WET mark.
     - Not done yet: the vitals inset on the helm HUD (§12) is left for T5/T6, when the helm HUD is touched for the raft. The four gauge plates draw only on foot.
-- [ ] T4 Building:
+- [x] T4 Building:
   - build mode, ghost, placement checks, costs;
   - fire pit (cook, warmth, drying), lean-to (respawn, rest), chest, rain catcher;
   - pieces attached to the island; tier-1 check.
+  - *Done notes (2026-12-04):*
+    - `UTBBuildComponent` on the character. B (D-pad up) opens build mode on the first piece; B again picks the next piece, and after the last one it closes. The wheel or bumpers turn the ghost 15°, LMB (RT) places, RMB (B / Circle) closes. Build mode closes after placing, and also on death or at the helm. Interaction is off while building.
+    - Deviation: §11 names no "next piece" key, so B cycles through the list.
+    - Ghost: the piece itself spawned as a ghost: no collision or use, drawn in `M_BuildGhost` (translucent, unlit; "Color" and "Brightness" parameters), green or red. The HUD shows the build list with costs (pieces you can't pay for are dimmed), a key hint, and "Place lean-to" or the reason under the crosshair.
+    - Placement checks, in order:
+      - not while swimming;
+      - ground straight below the look point, on a `ATBIsland`;
+      - within `BuildRange` 6 m;
+      - not on top of yourself ("Step back");
+      - slope at most `MaxSlopeDeg` (25°, lean-to 20°);
+      - at least `MinHeightAboveWater` 0.6 m above the current wave;
+      - footprints of other pieces kept clear (both radii added);
+      - the cost.
+
+      `PlacePiece(Buildable, Location, Yaw)` checks all of them again on the authority, takes the cost, spawns the piece and attaches it to the island.
+    - Data: `UTBBuildableData` (`DA_Build_FirePit` 4 Wood, `_LeanTo` 6 Wood 2 Cloth, `_Chest` 4 Wood 1 Rope, `_RainCatcher` 3 Wood 2 Cloth) in `Core/Building`. `UTBCharacterData` gains `Buildables`, `BuildRange` and `BuildGhostMaterial`. The waterline rule (`Placement` Waterline, raft fields) is in the data; its check comes with the raft in T5.
+    - Pieces: `ATBCampPiece` with C++ children `ATBFirePit`, `ATBLeanTo`, `ATBChest`, `ATBRainCatcher`, and greybox Blueprints `BP_Camp_*` in `Environment/Camp`. Uses go through `UTBCampActionComponent` (an interactable that forwards to the piece):
+      - Fire pit: "Hold E Cook raw food" (2 s, one each hold, repeats while held). Warms and dries within 4 m at the character data's `FireWarmRate` and `FireDryScale`. Flickering firelight.
+      - Lean-to: "E Rest" sets your respawn point; you wake at its `RespawnSpot`. Sheltering within 2 m warms you at `RestWarmRate` and dries you 2× faster.
+      - Chest: its own inventory. "E Stow all" on the front shows when you carry something; "E Take all (…)" on the lid shows when it holds something.
+      - Rain catcher: 1 Water every 60 s, up to 3; "E Take water (+n)".
+    - Tier 1: a fire pit with a lean-to, chest and rain catcher within its `CampRadius` 20 m. Logged, and the HUD shows "Camp established" for 6 s.
+    - The resource row moved up above the vitals gauges (they overlapped on narrow screens).
+    - Tested in PIE:
+      - all four pieces placed, with costs taken and each attached to Wreckfall;
+      - tier 1 reached;
+      - red ghost reasons (open ground, step back, look at the ground);
+      - cooking ×3 in one hold;
+      - fire warmth +3/s;
+      - chest stow and take;
+      - rest, then death, then waking at the lean-to;
+      - B, wheel, LMB and Eat through injected Enhanced Input.
 - [ ] **CHECKPOINT 1: Rod survives on Wreckfall.** Gather, swim to the wreck and salvage it, warm up, eat and drink, build the camp, die once and respawn at the lean-to. It must feel like survival, not a checklist. Tune tremor size and rate here.
 - [ ] T5 Raft:
   - `BP_Ship_Raft` + `DA_Ship_Raft`: logs, square sail, steering-oar helm, grapple point, `WaterMask`, no broadsides (check that the ship and its HUD work without guns);

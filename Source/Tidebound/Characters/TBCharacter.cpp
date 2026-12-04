@@ -14,6 +14,8 @@
 #include "Resources/TBResourceNode.h"
 #include "Resources/TBResourceNodeComponent.h"
 #include "Survival/TBVitalsComponent.h"
+#include "Building/TBBuildComponent.h"
+#include "Building/TBCampPieces.h"
 #include "World/TBIsland.h"
 #include "World/TBWaterQuery.h"
 #include "Camera/PlayerCameraManager.h"
@@ -146,6 +148,7 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 
 	Inventory = CreateDefaultSubobject<UTBInventoryComponent>(TEXT("Inventory"));
 	Vitals = CreateDefaultSubobject<UTBVitalsComponent>(TEXT("Vitals"));
+	Build = CreateDefaultSubobject<UTBBuildComponent>(TEXT("Build"));
 }
 
 UTBCharacterMovementComponent* ATBCharacter::GetTBMovement() const
@@ -412,7 +415,15 @@ bool ATBCharacter::FindLandRespawn(FVector& OutLocation, float& OutYaw) const
 	{
 		return false;
 	}
-	// On top of it (the beach log; T4's lean-to gives its own spot).
+	// A lean-to gives its own spot under the roof (feet there).
+	if (const ATBLeanTo* LeanTo = Cast<ATBLeanTo>(Point))
+	{
+		const FTransform Spot = LeanTo->GetRespawnTransform();
+		OutLocation = Spot.GetLocation() + FVector(0.f, 0.f, HalfHeight + 5.f);
+		OutYaw = Spot.Rotator().Yaw;
+		return true;
+	}
+	// Otherwise on top of it (the beach log).
 	FVector Origin, Extent;
 	Point->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
 	OutLocation = Origin + FVector(0.f, 0.f, Extent.Z + HalfHeight + 5.f);
@@ -458,6 +469,7 @@ void ATBCharacter::HandleDied(UTBVitalsComponent* DeadVitals)
 	{
 		return;
 	}
+	Build->CancelBuild();
 	if (ATBShip* Ship = HelmShip.Get())
 	{
 		if (UTBHelmComponent* Helm = Ship->GetHelm())
@@ -619,7 +631,7 @@ void ATBCharacter::UpdateInteractFocus()
 	UWorld* World = GetWorld();
 	const UTBInteractionSubsystem* Subsystem = World ? World->GetSubsystem<UTBInteractionSubsystem>() : nullptr;
 	const float Reach = CharacterData ? CharacterData->InteractRange : 250.f;
-	if (!Subsystem)
+	if (!Subsystem || Build->IsBuilding()) // build mode: the ghost, not the focus
 	{
 		InteractFocus.Reset();
 		return;
@@ -701,7 +713,7 @@ bool ATBCharacter::TryInteract()
 void ATBCharacter::BeginInteract()
 {
 	UTBInteractableComponent* Focus = InteractFocus.Get();
-	if (!Focus || IsDead())
+	if (!Focus || IsDead() || Build->IsBuilding())
 	{
 		return;
 	}

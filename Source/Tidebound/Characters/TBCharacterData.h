@@ -5,6 +5,8 @@
 #include "TBCharacterData.generated.h"
 
 class UTBResourceData;
+class UTBBuildableData;
+class UMaterialInterface;
 
 /**
  * On-foot tuning for a player character (Phase 2 spec section 8). DA_Character_Player.
@@ -193,6 +195,20 @@ public:
 	/** Resources in HUD row order; also the names tb.Give knows (Phase 3 T2). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TArray<TObjectPtr<UTBResourceData>> Resources;
+
+	// ---------- Building (Phase 3 spec 5) ----------
+
+	/** The build list, in order (B cycles through it). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
+	TArray<TObjectPtr<UTBBuildableData>> Buildables;
+
+	/** How far from the character (2D) a piece may be placed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0", Units = "Centimeters"))
+	float BuildRange = 600.f;
+
+	/** Translucent material for the placement ghost, with a "Color" vector parameter (M_BuildGhost). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
+	TObjectPtr<UMaterialInterface> BuildGhostMaterial;
 
 	/** View blend between the character's eyes and the ship's chase camera when taking or leaving the helm. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))

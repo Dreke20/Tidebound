@@ -60,6 +60,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> DrinkAction;
 
+	/** Open build mode / next piece / close after the last (B, D-pad up). Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Build")
+	TObjectPtr<UInputAction> BuildAction;
+
+	/** Axis1D, with a Pressed trigger: turn the ghost one step (mouse wheel, bumpers). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Build")
+	TObjectPtr<UInputAction> BuildRotateAction;
+
+	/** Place the ghost's piece in build mode (LMB, right trigger). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Build")
+	TObjectPtr<UInputAction> PlaceAction;
+
+	/** Leave build mode (RMB, B / Circle). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Build")
+	TObjectPtr<UInputAction> CancelAction;
+
 	/** First / third person (V, right stick click). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> ToggleViewAction;
@@ -139,6 +155,10 @@ private:
 	void OnInteractReleased(const FInputActionValue& Value);
 	void OnEat(const FInputActionValue& Value);
 	void OnDrink(const FInputActionValue& Value);
+	void OnBuild(const FInputActionValue& Value);
+	void OnBuildRotate(const FInputActionValue& Value);
+	void OnPlace(const FInputActionValue& Value);
+	void OnCancel(const FInputActionValue& Value);
 
 	void OnRudder(const FInputActionValue& Value);
 	void OnRudderReleased(const FInputActionValue& Value);

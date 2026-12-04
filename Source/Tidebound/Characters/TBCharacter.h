@@ -16,6 +16,7 @@ class ATBShip;
 class UTBInteractableComponent;
 class UTBInventoryComponent;
 class UTBVitalsComponent;
+class UTBBuildComponent;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -113,6 +114,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
 	void SetRespawnPoint(AActor* Point) { RespawnPoint = Point; }
 
+	UFUNCTION(BlueprintPure, Category = "Character|Survival")
+	AActor* GetRespawnPoint() const { return RespawnPoint.Get(); }
+
+	/** Build mode (Phase 3 spec 5). */
+	UFUNCTION(BlueprintPure, Category = "Character")
+	UTBBuildComponent* GetBuild() const { return Build; }
+
 	/** Authority: respawn now (on land if there is a respawn point or start beach, otherwise aboard the home ship). */
 	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
 	void Respawn();
@@ -172,6 +180,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
 	TObjectPtr<UTBVitalsComponent> Vitals;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UTBBuildComponent> Build;
 
 	/** Played where the character falls into the sea (BP_TBCharacter: NS_Splash, S_Splash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")

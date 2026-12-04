@@ -6,6 +6,8 @@
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
 #include "Survival/TBVitalsComponent.h"
+#include "Building/TBBuildComponent.h"
+#include "Building/TBBuildableData.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
@@ -73,6 +75,12 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 	PaintShipStrip(*Character, AllottedGeometry, OutDrawElements, Layer);
 	PaintResourceRow(*Character, AllottedGeometry, OutDrawElements, Layer);
 	PaintVitals(*Character, AllottedGeometry, OutDrawElements, Layer);
+	PaintCampToast(*Character, AllottedGeometry, OutDrawElements, Layer);
+	if (const UTBBuildComponent* Build = Character->GetBuild(); Build && Build->IsBuilding())
+	{
+		PaintBuild(*Character, AllottedGeometry, OutDrawElements, Layer);
+		return Layer + 2;
+	}
 
 	if (!Focus)
 	{
@@ -183,6 +191,87 @@ void UTBOnFootHUDWidget::PaintVitals(const ATBCharacter& Character, const FGeome
 		FSlateDrawElement::MakeText(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Pos + FVector2f(6.f, 2.f))),
 			Text, Font, ESlateDrawEffect::None, FLinearColor::White);
 	}
+}
+
+void UTBOnFootHUDWidget::PaintBuild(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	int32 Layer) const
+{
+	const UTBBuildComponent* Build = Character.GetBuild();
+	const TArray<TObjectPtr<UTBBuildableData>>& List = Build->GetBuildables();
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", BuildFontSize);
+	const FSlateFontInfo SmallFont = FCoreStyle::GetDefaultFontStyle("Regular", FMath::Max(8, BuildFontSize - 3));
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
+	const FVector2f Size = FVector2f(AllottedGeometry.GetLocalSize());
+
+	// The list: "Build" title, one row per piece ("Fire pit  4 Wood"), the selected one marked, then the key hint.
+	TArray<FString> Rows;
+	float Width = Measure->Measure(BuildHint.ToString(), SmallFont).X;
+	for (const UTBBuildableData* Buildable : List)
+	{
+		Rows.Add(Buildable ? FString::Printf(TEXT("%s   %s"), *Buildable->GetDisplayNameOrName().ToString(), *Buildable->GetCostString()) : FString());
+		Width = FMath::Max(Width, Measure->Measure(TEXT("> ") + Rows.Last(), Font).X);
+	}
+	const float RowH = BuildFontSize * 1.5f;
+	const float Height = RowH * (Rows.Num() + 1) + BuildFontSize * 1.6f;
+	FVector2f Pen(BuildListOffset.X, Size.Y * 0.5f + BuildListOffset.Y - Height * 0.5f);
+	const FVector2f Pad(12.f, 8.f);
+	FSlateDrawElement::MakeBox(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(FVector2f(Width, Height) + Pad * 2.f, FSlateLayoutTransform(Pen - Pad)),
+		White, ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, 0.45f));
+	FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Width, RowH), FSlateLayoutTransform(Pen)),
+		NSLOCTEXT("TBOnFootHUD", "Build", "Build").ToString(), Font, ESlateDrawEffect::None, KeyColor);
+	Pen.Y += RowH;
+	for (int32 i = 0; i < Rows.Num(); ++i)
+	{
+		const bool bSelected = i == Build->GetSelectedIndex();
+		const FLinearColor Color = !Build->CanAfford(List[i]) ? UnaffordableColor : (bSelected ? KeyColor : TextColor);
+		const FString Row = (bSelected ? TEXT("> ") : TEXT("   ")) + Rows[i];
+		FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Width, RowH), FSlateLayoutTransform(Pen)),
+			Row, Font, ESlateDrawEffect::None, Color);
+		Pen.Y += RowH;
+	}
+	Pen.Y += BuildFontSize * 0.3f;
+	FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(FVector2f(Width, RowH), FSlateLayoutTransform(Pen)),
+		BuildHint.ToString(), SmallFont, ESlateDrawEffect::None, TextColor);
+
+	// Under the crosshair: "Place fire pit" or why not.
+	const UTBBuildableData* Selected = Build->GetSelected();
+	const FString Status = Build->IsPlacementValid() && Selected
+		? FString::Printf(TEXT("Place %s"), *Selected->GetDisplayNameOrName().ToString().ToLower())
+		: Build->GetInvalidReason().ToString();
+	if (Status.IsEmpty())
+	{
+		return;
+	}
+	const FSlateFontInfo PromptFont = FCoreStyle::GetDefaultFontStyle("Bold", FontSize);
+	const FVector2f StatusSize = Measure->Measure(Status, PromptFont);
+	const FVector2f StatusPos(Size.X * 0.5f - StatusSize.X * 0.5f, Size.Y * 0.5f + PromptOffsetY);
+	const FVector2f StatusPad(10.f, 4.f);
+	FSlateDrawElement::MakeBox(OutDrawElements, Layer, AllottedGeometry.ToPaintGeometry(StatusSize + StatusPad * 2.f, FSlateLayoutTransform(StatusPos - StatusPad)),
+		White, ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, 0.45f));
+	FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(StatusSize, FSlateLayoutTransform(StatusPos)), Status, PromptFont,
+		ESlateDrawEffect::None, Build->IsPlacementValid() ? TextColor : InvalidColor);
+}
+
+void UTBOnFootHUDWidget::PaintCampToast(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	int32 Layer) const
+{
+	const UTBBuildComponent* Build = Character.GetBuild();
+	const UWorld* World = GetWorld();
+	const float Since = Build && World && Build->GetCampEstablishedTime() >= 0.f ? World->GetTimeSeconds() - Build->GetCampEstablishedTime() : -1.f;
+	if (Since < 0.f || Since > CampToastTime)
+	{
+		return;
+	}
+	const float Alpha = FMath::Clamp((CampToastTime - Since) / 1.f, 0.f, 1.f); // fades out over the last second
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", CampToastFontSize);
+	const FString Text = NSLOCTEXT("TBOnFootHUD", "Camp", "Camp established").ToString();
+	const FVector2f TextSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font);
+	const FVector2f Pos(AllottedGeometry.GetLocalSize().X * 0.5f - TextSize.X * 0.5f, CampToastOffsetY);
+	FSlateDrawElement::MakeText(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(Pos + FVector2f(2.f, 2.f))), Text, Font,
+		ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, 0.6f * Alpha));
+	FSlateDrawElement::MakeText(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(Pos)), Text, Font,
+		ESlateDrawEffect::None, KeyColor.CopyWithNewOpacity(Alpha));
 }
 
 void UTBOnFootHUDWidget::PaintResourceRow(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,

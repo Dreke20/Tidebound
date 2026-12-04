@@ -101,9 +101,9 @@ protected:
 
 	// ---- Resource row (Phase 3 spec 12): counts carried, in UTBCharacterData::Resources order ----
 
-	/** Centre of the row, measured up from the bottom-centre of the screen. */
+	/** Centre of the row, measured up from the bottom-centre of the screen (above the vitals gauges). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources")
-	float ResourceRowOffsetY = 48.f;
+	float ResourceRowOffsetY = 105.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources", meta = (ClampMin = "6"))
 	int32 ResourceFontSize = 14;
@@ -149,7 +149,44 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
 	FLinearColor WetColor = FLinearColor(0.1f, 0.35f, 0.75f, 1.f);
 
+	// ---- Build mode (Phase 3 spec 5, 12) ----
+
+	/** Left edge and vertical centre of the build list, from the left-middle of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build")
+	FVector2D BuildListOffset = FVector2D(40.0, 0.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build", meta = (ClampMin = "6"))
+	int32 BuildFontSize = 15;
+
+	/** A piece you can't pay for. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build")
+	FLinearColor UnaffordableColor = FLinearColor(0.6f, 0.55f, 0.5f, 0.8f);
+
+	/** The reason under the crosshair when the ghost is red. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build")
+	FLinearColor InvalidColor = FLinearColor(1.f, 0.4f, 0.3f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build")
+	FText BuildHint = NSLOCTEXT("TBOnFootHUD", "BuildHint", "[B] next piece   [Wheel] turn   [LMB] place   [RMB] stop");
+
+	/** "Camp established" stays up this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build", meta = (ClampMin = "0", Units = "Seconds"))
+	float CampToastTime = 6.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build", meta = (ClampMin = "6"))
+	int32 CampToastFontSize = 26;
+
+	/** Toast position below the top of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build")
+	float CampToastOffsetY = 120.f;
+
 private:
+	/** Draws the build list, and the ghost's status under the crosshair. */
+	void PaintBuild(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
+	/** "Camp established" for a while after tier 1 is reached. */
+	void PaintCampToast(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
 	/** Draws the vitals gauges and the Wet mark. */
 	void PaintVitals(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
 
