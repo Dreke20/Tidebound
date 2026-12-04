@@ -9,6 +9,7 @@
 #include "InputMappingContext.h"
 #include "UI/TBShipHUDWidget.h"
 #include "UI/TBOnFootHUDWidget.h"
+#include "Interaction/TBHelmComponent.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
@@ -206,6 +207,14 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 	if (ATBCharacter* Char = GetCharacter())
 	{
 		Char->TryInteract();
+	}
+	else if (ATBShip* Ship = GetShip())
+	{
+		// At the helm, E steps away from the wheel (IMC_Ship maps IA_Interact too).
+		if (UTBHelmComponent* Helm = Ship->GetHelm())
+		{
+			Helm->LeaveHelm();
+		}
 	}
 }
 

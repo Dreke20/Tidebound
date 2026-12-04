@@ -136,6 +136,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0"))
 	float RudderSpeed = 1.5f;
 
+	/** With nobody at the helm (no controller), the rudder swings back to centre at this rate (rudder units per second). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0"))
+	float UnmannedRudderReturnSpeed = 1.f;
+
 	/** Roll at full rudder and top speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Steering", meta = (ClampMin = "0", Units = "Degrees"))
 	float HeelPerTurn = 8.f;

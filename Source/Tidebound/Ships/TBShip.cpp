@@ -7,6 +7,10 @@
 #include "Ships/TBShipEffectsComponent.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBShipData.h"
+#include "Interaction/TBHelmComponent.h"
+#include "Characters/TBCharacter.h"
+#include "Engine/World.h"
+#include "Tidebound.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -37,6 +41,9 @@ ATBShip::ATBShip()
 	StarboardBroadside->SetupAttachment(HullMesh);
 	StarboardBroadside->Side = ETBBroadsideSide::Starboard;
 
+	Helm = CreateDefaultSubobject<UTBHelmComponent>(TEXT("Helm"));
+	Helm->SetupAttachment(HullMesh);
+
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);
 	CameraArm->SetUsingAbsoluteRotation(true); // steady horizon: rotation is set in UpdateChaseCamera
@@ -60,6 +67,71 @@ ATBShip::ATBShip()
 	ChaseFOVCurrent = BaseFOV;
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
+}
+
+void ATBShip::BeginPlay()
+{
+	Super::BeginPlay();
+	if (Hull)
+	{
+		Hull->OnRespawned.AddUniqueDynamic(this, &ATBShip::HandleHullRespawned);
+	}
+}
+
+void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)
+{
+	if (HasAuthority())
+	{
+		Helmsman = NewHelmsman;
+	}
+}
+
+void ATBShip::YieldController()
+{
+	AController* Current = GetController();
+	if (!HasAuthority() || !Current || Current->IsPlayerController())
+	{
+		return;
+	}
+	YieldedController = Current;
+	Current->UnPossess();
+	UE_LOG(LogTidebound, Log, TEXT("%s: %s yields the helm"), *GetName(), *Current->GetName());
+}
+
+void ATBShip::HandleHullRespawned(UTBHullComponent* InHull)
+{
+	// The AI that stepped aside takes its ship back when it respawns, unless a player holds the helm.
+	AController* Yielded = YieldedController.Get();
+	if (HasAuthority() && Yielded && !GetController() && !Helmsman.IsValid() && !Yielded->GetPawn())
+	{
+		Yielded->Possess(this);
+		YieldedController.Reset();
+	}
+}
+
+bool ATBShip::FindDeckPoint(const FVector& WorldPoint, float HalfHeight, FVector& OutLocation, UPrimitiveComponent** OutBase) const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(TBDeckPoint), /*bTraceComplex*/ false);
+	TArray<FHitResult> Hits;
+	World->LineTraceMultiByChannel(Hits, WorldPoint + FVector(0.0, 0.0, 2000.0), WorldPoint - FVector(0.0, 0.0, 1000.0), ECC_Visibility, Query);
+	for (const FHitResult& Hit : Hits)
+	{
+		if (Hit.GetActor() == this)
+		{
+			OutLocation = Hit.ImpactPoint + FVector(0.0, 0.0, HalfHeight + 2.0);
+			if (OutBase)
+			{
+				*OutBase = Hit.GetComponent();
+			}
+			return true;
+		}
+	}
+	return false;
 }
 
 void ATBShip::PossessedBy(AController* NewController)
@@ -101,7 +173,8 @@ void ATBShip::RemoveAboard(APawn* Pawn)
 bool ATBShip::FireSide(ETBBroadsideSide InSide)
 {
 	UTBBroadsideComponent* Broadside = GetBroadside(InSide);
-	return HasAuthority() && IsAfloat() && Broadside && Broadside->Fire();
+	// Broadsides need someone at the helm (a player or the AI): an unmanned ship can't fire (spec 5).
+	return HasAuthority() && IsAfloat() && GetController() && Broadside && Broadside->Fire();
 }
 
 bool ATBShip::RepairWorstLeak()
@@ -125,7 +198,7 @@ UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
 
 void ATBShip::SetAiming(bool bNewAiming)
 {
-	if (bNewAiming && !IsAfloat())
+	if (bNewAiming && (!IsAfloat() || !GetController()))
 	{
 		bNewAiming = false;
 	}

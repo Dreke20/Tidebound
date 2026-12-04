@@ -48,8 +48,14 @@ void UTBRudderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		return;
 	}
 
+	// Nobody at the helm (spec 5): the wheel swings back to centre. DebugRudderInput still applies (test aid).
+	const bool bUnmanned = Ship->GetController() == nullptr;
+	if (bUnmanned)
+	{
+		TargetRudder = 0.f;
+	}
 	const float Commanded = FMath::Clamp(TargetRudder + DebugRudderInput, -1.f, 1.f);
-	Rudder = FMath::FInterpConstantTo(Rudder, Commanded, DeltaTime, Data->RudderSpeed);
+	Rudder = FMath::FInterpConstantTo(Rudder, Commanded, DeltaTime, bUnmanned ? Data->UnmannedRudderReturnSpeed : Data->RudderSpeed);
 
 	const float SpeedFraction = Data->MaxSpeed > 0.f ? FMath::Clamp(Movement->GetForwardSpeed() / Data->MaxSpeed, 0.f, 1.f) : 0.f;
 

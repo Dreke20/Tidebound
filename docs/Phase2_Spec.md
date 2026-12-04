@@ -90,9 +90,9 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 
 ## 5. Interaction and the helm
 
-- **Interaction trace:** each tick, line trace from the camera up to `InteractRange` (≈ 2.5 m) on the Visibility channel. The nearest `UTBInteractableComponent` that `CanInteract` becomes the *focus*, and the HUD shows its prompt (e.g. "E  Take the helm"). `IA_Interact` calls `Interact`.
+- **Interaction focus (changed at T4):** each tick, the usable `UTBInteractableComponent` nearest the view ray, within `InteractRange` (≈ 2.5 m) of the eyes and inside its own `FocusRadius`, becomes the *focus*, if a Visibility trace to it isn't blocked by another actor. This replaces a plain line trace so things without collision (nets, grapple posts) can be used. The HUD shows its prompt (e.g. "E  Take the helm"). `IA_Interact` calls `Interact`. `tb.ShowInteract 1` draws the candidates.
 - **Take the helm:**
-  - Moves the character to the helm stand point (on deck, facing forward) and disables its movement.
+  - Moves the character to the helm stand point (on deck, facing forward), disables its movement and attaches it to the hull while it holds the wheel (T5).
   - Possesses the ship.
   - Blends the view to the ship's chase camera over ≈ 0.5 s (`SetViewTargetWithBlend`).
   - Swaps to `IMC_Ship`.
@@ -192,8 +192,8 @@ New `IMC_OnFoot` (active while possessing the character):
 - [x] T2 Greybox walkable decks on `BP_Ship_Sloop` and `BP_Ship_Target`: deck collision, rails, gangway gaps, helm placeholder, boarding nets, grapple points, quarterdeck + stairs on the target.
 - [x] T3 Riding ships: based-movement settings, `CanBeBaseForCharacter`, aboard tracking, hull ignores aboard characters, jumping on deck. Debug `tb.ShowBase` (draws the character's movement base and current ship). Test with the character placed on the deck of a sailing ship (`tb.SpawnTarget` + spawn the character aboard).
 - [x] **CHECKPOINT 1: Rod walks around a moving, rolling, turning deck.** (passed 2026-12-04) It must feel solid. If it jitters or slides, fix it here before building on it (see §12 fallback).
-- [ ] T4 Interaction system: `UTBInteractableComponent`, focus trace, prompt in `WBP_OnFootHUD`, `tb.ShowInteract`.
-- [ ] T5 Helm: take and leave (possession swap, view blend, input context swap); unmanned-ship behaviour; game mode spawns the player on deck at the helm; AI yields to a player at its helm.
+- [x] T4 Interaction system: `UTBInteractableComponent`, focus trace, prompt in `WBP_OnFootHUD`, `tb.ShowInteract`.
+- [x] T5 Helm: take and leave (possession swap, view blend, input context swap); unmanned-ship behaviour; game mode spawns the player on deck at the helm; AI yields to a player at its helm.
 - [ ] T6 Overboard: water entry, custom swim mode, splash, boarding nets, stranded respawn. A helmsman is put on foot when the ship starts sinking.
 - [ ] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
 - [ ] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.

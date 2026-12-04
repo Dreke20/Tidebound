@@ -119,8 +119,59 @@ void ATBCharacter::Tick(float DeltaSeconds)
 #endif
 }
 
+void ATBCharacter::EnterHelm(ATBShip* Ship, const FTransform& Stand)
+{
+	if (!HasAuthority() || !Ship)
+	{
+		return;
+	}
+	SetSprinting(false);
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->StopMovementImmediately();
+	Move->DisableMovement();
+	SetActorLocationAndRotation(Stand.GetLocation(), Stand.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+	AttachToComponent(Ship->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
+	HelmShip = Ship;
+	HomeShip = Ship;
+	PlaceAboard(Ship);
+}
+
+void ATBCharacter::ExitHelm(const FTransform& Stand, UPrimitiveComponent* Deck)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	ATBShip* Ship = HelmShip.Get();
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	HelmShip.Reset();
+	SetActorLocationAndRotation(Stand.GetLocation(), FRotator(0.f, Stand.Rotator().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (Deck)
+	{
+		// Standing on the deck from the first frame: walking and based, so the moving ship doesn't slide out from under us.
+		Move->SetMovementMode(MOVE_Walking);
+		FMovementBaseInterfaceData DeckBase{TObjectPtr<UObject>(Deck)};
+		SetBase(&DeckBase);
+	}
+	else
+	{
+		Move->SetMovementMode(MOVE_Falling);
+	}
+	if (Ship)
+	{
+		PlaceAboard(Ship);
+	}
+}
+
 void ATBCharacter::UpdateAboard(float DeltaSeconds)
 {
+	if (ATBShip* Helm = HelmShip.Get())
+	{
+		OffShipTime = 0.f;
+		SetCurrentShip(Helm);
+		return;
+	}
 	const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetCharacterMovement()->GetMovementBaseObject());
 	ATBShip* BaseShip = Base ? Cast<ATBShip>(Base->GetOwner()) : nullptr;
 	if (BaseShip)

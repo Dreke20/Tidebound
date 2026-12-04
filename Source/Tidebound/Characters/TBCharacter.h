@@ -77,6 +77,22 @@ public:
 	/** Eye position and look direction used for interaction (independent of the third-person camera). */
 	void GetEyes(FVector& OutLocation, FVector& OutDirection) const;
 
+	// ---- Helm (spec 5; driven by UTBHelmComponent) ----
+
+	/** True while standing at a ship's wheel (the player then possesses the ship). */
+	UFUNCTION(BlueprintPure, Category = "Character|Helm")
+	bool IsAtHelm() const { return HelmShip.IsValid(); }
+
+	/** The ship whose helm the player last held (respawn point, HUD in the water). */
+	UFUNCTION(BlueprintPure, Category = "Character|Helm")
+	ATBShip* GetHomeShip() const { return HomeShip.Get(); }
+
+	/** Authority: park at the wheel. Teleports to Stand, stops moving and rides attached to the hull. */
+	void EnterHelm(ATBShip* Ship, const FTransform& Stand);
+
+	/** Authority: step away from the wheel onto Deck (if found) at Stand, upright, walking. */
+	void ExitHelm(const FTransform& Stand, UPrimitiveComponent* Deck);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -111,6 +127,8 @@ private:
 
 	TWeakObjectPtr<UTBInteractableComponent> InteractFocus;
 	TWeakObjectPtr<ATBShip> CurrentShip;
+	TWeakObjectPtr<ATBShip> HelmShip;
+	TWeakObjectPtr<ATBShip> HomeShip;
 	float OffShipTime = 0.f;
 
 	bool bThirdPerson = false;

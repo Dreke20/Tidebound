@@ -43,6 +43,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Centimeters"))
 	float InteractRange = 250.f;
 
+	/** View blend between the character's eyes and the ship's chase camera when taking or leaving the helm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))
+	float HelmViewBlendTime = 0.5f;
+
 	// ---------- Camera ----------
 
 	/** Degrees of view rotation per unit of look input. */

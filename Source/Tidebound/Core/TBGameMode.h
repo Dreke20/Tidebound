@@ -11,9 +11,10 @@ class ATBCharacter;
  * Spawns the player sloop with the ship player controller.
  * Console:
  * - `tb.SpawnTarget [metres]` spawns TargetShipClass abeam of the player (starboard side).
- * - `tb.OnFoot [near|pier]` (Phase 2 test, until T5's helm): leave the helm as the on-foot character, standing on
- *   your own ship's deck (no argument), the nearest other ship's deck (`near`) or the actor tagged OnFootStartTag
- *   (`pier`). The ship keeps sailing as set. Run it again to return to the helm.
+ * - `tb.OnFoot [near|pier]` (test): leave the helm (no argument, same as E), or leave it and appear on the nearest
+ *   other ship's deck (`near`) or on the actor tagged OnFootStartTag (`pier`). On foot, run it again to go back to
+ *   your ship's helm.
+ * With bStartAtHelm the player starts as its character standing at the ship's wheel, already sailing.
  */
 UCLASS()
 class TIDEBOUND_API ATBGameMode : public AGameModeBase
@@ -38,11 +39,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	APawn* ToggleOnFoot(const FString& Where);
 
-	/** Hull-local point (X, Y) where tb.OnFoot stands the character on a deck; the deck height is found by a trace. Keep clear of the boom. */
+	/** Spawn the player's character at its ship's wheel and give it the helm (Phase 2). Off = Phase 1 style, ship only. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound")
+	bool bStartAtHelm = true;
+
+	/** Hull-local point (X, Y) where tb.OnFoot near stands the character on a deck; the deck height is found by a trace. Keep clear of the boom. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
 	FVector2D OnFootDeckPoint = FVector2D(-200.0, 120.0);
 
-	/** Character spawned by tb.OnFoot (BP_TBCharacter). */
+	/** The player's on-foot character (BP_TBCharacter). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
 	TSubclassOf<ATBCharacter> OnFootCharacterClass;
 
@@ -54,10 +59,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DefaultSpawnTargetDistance = 25000.f;
 
-private:
-	/** Standing transform on Ship's deck at OnFootDeckPoint, from a downward trace. False if no deck was found. */
-	bool FindDeckStart(const ATBShip* Ship, float HalfHeight, FTransform& OutStart) const;
+protected:
+	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
-	UPROPERTY(Transient)
-	TObjectPtr<ATBShip> OnFootReturnShip;
+private:
+	/** Spawns OnFootCharacterClass at Ship's wheel and hands it the helm for Controller (no view blend). */
+	ATBCharacter* SpawnHelmsman(ATBShip* Ship, AController* Controller);
 };

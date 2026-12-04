@@ -14,6 +14,8 @@ class UTBSailComponent;
 class UTBRudderComponent;
 class UTBShipEffectsComponent;
 class UTBHullComponent;
+class UTBHelmComponent;
+class ATBCharacter;
 
 /**
  * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
@@ -88,7 +90,33 @@ public:
 	void RemoveAboard(APawn* Pawn);
 	int32 GetNumAboard() const { return Aboard.Num(); }
 
+	// ---- Helm (Phase 2 spec 5) ----
+
+	UTBHelmComponent* GetHelm() const { return Helm; }
+
+	/** The player character standing at the wheel (null when unmanned or AI-sailed). */
+	UFUNCTION(BlueprintPure, Category = "Ship|Helm")
+	ATBCharacter* GetHelmsman() const { return Helmsman.Get(); }
+
+	/** Authority, called by UTBHelmComponent. */
+	void SetHelmsman(ATBCharacter* NewHelmsman);
+
+	/** Authority: the controller sailing this ship (an AI) steps aside for a player; it takes the ship back when it respawns. */
+	void YieldController();
+
+	/**
+	 * Where a character of HalfHeight would stand on this ship's deck above/below WorldPoint (downward trace against this
+	 * ship only). OutBase is the deck part found. False if there is no deck there.
+	 */
+	bool FindDeckPoint(const FVector& WorldPoint, float HalfHeight, FVector& OutLocation, UPrimitiveComponent** OutBase = nullptr) const;
+
 protected:
+	virtual void BeginPlay() override;
+
+	/** The wheel: take or leave the helm (E). Place it at the helm wheel in each ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBHelmComponent> Helm;
+
 	/** Per-class tuning. Set in each Blueprint child (BP_Ship_Sloop -> DA_Ship_Sloop). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBShipData> ShipData;
@@ -241,4 +269,10 @@ private:
 	float ShakeTime = 0.f;
 
 	TArray<TWeakObjectPtr<APawn>> Aboard;
+
+	UFUNCTION()
+	void HandleHullRespawned(UTBHullComponent* InHull);
+
+	TWeakObjectPtr<ATBCharacter> Helmsman;
+	TWeakObjectPtr<AController> YieldedController;
 };
