@@ -109,6 +109,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
 	float TiltInterpSpeed = 2.5f;
 
+	/**
+	 * Share of the wave slope across the beam the hull follows as roll (1 = all of it).
+	 * A loaded hull doesn't heel to every short wave; lower values steady the gun platform.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0", ClampMax = "1"))
+	float WaveRollScale = 0.4f;
+
 	/** How fast the hull settles into a flooding list (slower than wave tilt, so a list creeps in). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
 	float ListInterpSpeed = 1.25f;

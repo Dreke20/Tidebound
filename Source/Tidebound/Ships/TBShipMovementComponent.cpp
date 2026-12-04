@@ -203,7 +203,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		TargetPitch = FMath::RadiansToDegrees(FMath::Atan2(Heights[0] - Heights[1], BowStern));
 		// UE roll is positive when the starboard (+Y) side goes down, so higher water to starboard
 		// means negative roll (spec 2.1 writes the slope as Starboard - Port; sign adapted to UE).
-		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[2] - Heights[3], Beam));
+		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[2] - Heights[3], Beam)) * Data->WaveRollScale;
 	}
 
 	// 2. Settle hull.
