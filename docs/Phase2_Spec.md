@@ -62,6 +62,8 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
   - A grapple point on each rail at the gangway.
 - **`BP_Ship_Target`:** the same, plus a raised quarterdeck with stairs, to test steps and slopes while rolling.
 - Deck materials are greybox: planks colour on the deck, darker rails.
+- **Freeboard (changed at T2, Rod 2026-12-04):** the Phase 1 hull's deck sat only 1 m above the waterline and the sea washed over it. The greybox hull now has its deck 1.8 m up (keel unchanged), and the boom sits 2.1 m above the deck.
+- **Sea hidden inside hulls:** the ocean uses `M_TBWater` (a copy of the Water plugin material) and drops water pixels that fall inside a hull. `UTBHullWaterMaskSubsystem` writes the 4 hulls nearest the camera into `MPC_TBHullMask` each frame; the shape is `UTBShipData::WaterMask`. A sinking ship is left out, so the sea floods its deck. Waves higher than the rail top (`WaterMask.TopZ`) still show.
 - **Sizes:** the sloop deck is about 12 × 3.6 m and stays that size (§13.4). Keep walkways at least 1.2 m clear on both sides of the mast and around the helm; the default capsule has a radius of 35 cm. Widen the beam only if that can't be done.
 
 ---

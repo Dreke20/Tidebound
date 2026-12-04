@@ -1,9 +1,9 @@
-# Tidebound greybox sloop hull, 12m x 4m, cm, Z-up
-v -600 -200 100
-v 350 -200 100
-v 600 0 100
-v 350 200 100
-v -600 200 100
+# Tidebound greybox sloop hull, 12m x 4m, deck 1.8 m above the waterline, cm, Z-up
+v -600 -200 180
+v 350 -200 180
+v 600 0 180
+v 350 200 180
+v -600 200 180
 v -560 -110 -150
 v 330 -110 -150
 v 560 0 -150

@@ -8,6 +8,58 @@
 class ATBCannonball;
 
 /**
+ * The hull's inside, in hull-local cm (before actor scale), for hiding the sea there (UTBHullWaterMaskSubsystem).
+ * Plan view: straight sides from the stern to TaperStartX, then tapering to a point at BowX.
+ * The outline is given at the deck and at the keel and blended linearly between them; above the deck it stays at the deck outline.
+ */
+USTRUCT(BlueprintType)
+struct FTBHullWaterMask
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask")
+	bool bEnabled = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float DeckSternX = -600.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float DeckBowX = 600.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float DeckTaperStartX = 350.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DeckHalfBeam = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float KeelSternX = -560.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float KeelBowX = 560.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float KeelTaperStartX = 330.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (ClampMin = "0", Units = "Centimeters"))
+	float KeelHalfBeam = 110.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float KeelZ = -150.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float DeckZ = 180.f;
+
+	/** Top of the masked volume: the rail top. Waves higher than this come over the side and show. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (Units = "Centimeters"))
+	float TopZ = 280.f;
+
+	/** Shrinks the volume inside the hull skin so no gap of missing water shows along the outside of the hull. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Water Mask", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Inset = 3.f;
+};
+
+/**
  * All per-class ship tuning (Phase 1 spec, section 6). One asset per ship class: DA_Ship_Sloop, DA_Ship_Target.
  *
  * Units: distances/offsets in cm (UE units), speeds in m/s, angles in degrees, times in seconds.
@@ -225,4 +277,10 @@ public:
 	/** Ease-in-out exponent of the sink pitch/roll. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sinking", meta = (ClampMin = "1"))
 	float SinkTiltEaseExponent = 2.f;
+
+	// ---------- Decks ----------
+
+	/** Where the sea is hidden inside this hull (it must match the hull mesh). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Decks")
+	FTBHullWaterMask WaterMask;
 };
