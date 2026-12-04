@@ -324,7 +324,7 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
   - `ATBCurrentManager` and ship current drift.
   - The island as a movement base: walk it, aboard tracking ignores islands, ships ground on the shelf.
   - Perf check of a stepped island (§1.2).
-  - [ ] Island materials: source, adapt and log 2–4 CC0 sand and rock materials. *Open: waiting on Rod's OK to download; greybox sand/grass/rock MIs for now.*
+  - Island materials: 5 Poly Haven CC0 sets (sand, wet sand, grass, moss rock, cliff), logged in `docs/Asset_Licenses.md` and colour-adapted by `SourceArt/Islands/adapt_island_textures.py`. One blended `M_Island` / `MI_Island` on every island slot: wet sand below the sea line (world Z), grass above `GrassHeight` (island-local Z), moss rock and cliff by slope, plus a macro mask against tiling. Tune in `MI_Island`.
   - Console: `tb.SinkStep`, `tb.DriftStep`.
   - *Done notes (2026-12-04):*
     - Islands are heightfield OBJs from `SourceArt/Greybox/gen_islands.py` (Wreckfall 300×200 m, peak 15 m; Tidewright peak 10 m), complex-as-simple collision.
@@ -409,7 +409,7 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
 7. **Combat:** one optional Free Captains sloop, at anchor off the Tidewright isle (§9).
 8. **Death:** respawn at the lean-to and drop a satchel of your resources. No save game in Phase 3.
 9. **Ending:** reach the second island and anchor off it. The ruin interior comes later.
-10. **Art:** a few free (CC0) sand and rock materials are allowed on the islands. Everything else stays greybox.
+10. **Art:** a few free (CC0) sand, rock and (added in T1) grass materials are allowed on the islands. Everything else stays greybox.
 11. **Map:** a new `L_Wreckfall` level. `L_SailTest` stays the test map.
 12. **Names:** "colony fleet", "Tidewright isle" and the Free Captains are fine.
 

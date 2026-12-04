@@ -17,3 +17,7 @@ Build/
 # Plugin build output
 Plugins/**/Binaries/
 Plugins/**/Intermediate/
+
+# Raw downloaded source assets (re-downloadable; logged in docs/Asset_Licenses.md) and textures regenerated from them
+SourceArt/Downloads/
+SourceArt/Islands/*.png
