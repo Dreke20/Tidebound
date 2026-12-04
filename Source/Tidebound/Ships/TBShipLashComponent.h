@@ -30,8 +30,11 @@ class TIDEBOUND_API UTBShipLashComponent : public UActorComponent
 public:
 	UTBShipLashComponent();
 
-	/** Command (authority): lash Target to Thrower, whose ThrowerSide faces it. Checks nothing about range: see UTBGrappleComponent. */
-	static bool Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, ATBShip* Target);
+	/**
+	 * Command (authority): lash Target to Thrower, whose ThrowerSide faces it. Checks nothing about range: see UTBGrappleComponent.
+	 * bInstant (tb.Grapple): skip the pull and put the follower straight into the lashed pose.
+	 */
+	static bool Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, ATBShip* Target, bool bInstant = false);
 
 	/** Command (authority): cut the lines, from either ship. Reason goes to the log. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Lash")

@@ -85,7 +85,7 @@ float UTBShipLashComponent::GetPullAlpha() const
 	return PairOwner ? PairOwner->PullAlpha : 0.f;
 }
 
-bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, ATBShip* Target)
+bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, ATBShip* Target, bool bInstant)
 {
 	UTBShipLashComponent* ThrowerLash = Thrower ? Thrower->GetLash() : nullptr;
 	UTBShipLashComponent* TargetLash = Target ? Target->GetLash() : nullptr;
@@ -114,9 +114,9 @@ bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, 
 	const double Beam = LeaderData->RailHalfBeam * LeaderScale.Y + ThrowerData->BoardingGap + FollowerData->RailHalfBeam * FollowerScale.Y;
 	const FVector TargetLocation(LeaderData->GangwayX * LeaderScale.X - Dir * FollowerData->GangwayX * FollowerScale.X, Side * Beam, 0.0);
 
-	ThrowerLash->RelStart = Start;
 	ThrowerLash->RelTarget = FTransform(FRotator(0.0, Dir > 0.0 ? 0.0 : 180.0, 0.0), TargetLocation);
-	ThrowerLash->PullAlpha = 0.f;
+	ThrowerLash->RelStart = bInstant ? ThrowerLash->RelTarget : Start;
+	ThrowerLash->PullAlpha = bInstant ? 1.f : 0.f;
 	ThrowerLash->PullTime = ThrowerData->PullTime;
 	ThrowerLash->BreakDistance = ThrowerData->GrappleBreakDistance;
 
@@ -158,7 +158,7 @@ bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, 
 
 	UE_LOG(LogTidebound, Log, TEXT("%s grapples %s (%s side): %s leads, %s, pulling in over %.1f s"), *Thrower->GetName(), *Target->GetName(),
 		ThrowerSide == ETBBroadsideSide::Port ? TEXT("port") : TEXT("starboard"), *Leader->GetName(),
-		Dir > 0.0 ? TEXT("parallel") : TEXT("anti-parallel"), ThrowerData->PullTime);
+		Dir > 0.0 ? TEXT("parallel") : TEXT("anti-parallel"), bInstant ? 0.f : ThrowerData->PullTime);
 	return true;
 }
 

@@ -144,6 +144,8 @@ Commands (authority writes, same rule as Phase 1): `UTBHelmComponent::TakeHelm(C
 
 ### 7.3 Taking a ship
 - Taking the helm of a struck enemy ship works like your own (§5). Its AI controller is removed. That ship becomes your home ship until you take another helm.
+  - Done at T9: an AI that has struck (been grappled) is destroyed when a player takes its helm, so a respawn doesn't hand the ship back. An AI that hasn't struck still only steps aside, as in §5.
+  - Taking the helm while still lashed makes the taken ship the leader: you can sail off with your old ship in tow, or cut the lines first.
 - No capture rules, ownership or crew. Phase 2 only proves you can board and sail it. Ownership, prize crews and contested boarding are later-phase ideas.
 
 ---
@@ -198,7 +200,7 @@ New `IMC_OnFoot` (active while possessing the character):
 - [x] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
 - [x] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.
 - [x] T8 Crossing between lashed decks; decide on the plank.
-- [ ] T9 Taking a ship: take the enemy helm, remove its AI, sail it away, home-ship switch. `tb.Grapple` debug (instantly lash to the nearest ship).
+- [x] T9 Taking a ship: take the enemy helm, remove its AI, sail it away, home-ship switch. `tb.Grapple` debug (instantly lash to the nearest ship; run it again to cut the lines).
 - [ ] T10 Edge cases: sinking while lashed or with people aboard; leaving the helm while aiming; ships colliding while lashed. On-foot HUD strip and "Lashed" line. Move remaining magic numbers into data. Console: `tb.TeleportAboard` (put the character on the nearest ship's deck).
 - [ ] **GATE: stop. Rod and a friend play for 10 minutes.**
 

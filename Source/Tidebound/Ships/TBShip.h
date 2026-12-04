@@ -104,7 +104,10 @@ public:
 	/** Authority, called by UTBHelmComponent. */
 	void SetHelmsman(ATBCharacter* NewHelmsman);
 
-	/** Authority: the controller sailing this ship (an AI) steps aside for a player; it takes the ship back when it respawns. */
+	/**
+	 * Authority: the controller sailing this ship (an AI) steps aside for a player; it takes the ship back when it respawns.
+	 * A struck AI (grappled, spec 7.3) is removed instead: whoever takes the helm has taken the ship.
+	 */
 	void YieldController();
 
 	/**

@@ -3,6 +3,7 @@
 #include "Ships/TBShip.h"
 #include "Characters/TBCharacter.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Ships/TBShipLashComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -31,6 +32,20 @@ namespace
 			GameMode->ToggleOnFoot(Args.Num() > 0 ? Args[0] : FString());
 		}
 	}
+
+	void GrappleCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
+		{
+			GameMode->ToggleGrapple();
+		}
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdGrapple(
+		TEXT("tb.Grapple"),
+		TEXT("Test: instantly lash your ship to the nearest other ship (no range checks, no pull), or cut the lines if it is already lashed."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GrappleCommand),
+		ECVF_Cheat);
 
 	FAutoConsoleCommandWithWorldAndArgs CmdOnFoot(
 		TEXT("tb.OnFoot"),
@@ -185,6 +200,48 @@ APawn* ATBGameMode::ToggleOnFoot(const FString& Where)
 	UE_LOG(LogTidebound, Log, TEXT("tb.OnFoot %s: %s at %s"), *Where, *Character->GetName(), *Start.ToCompactString());
 	return Character;
 }
+bool ATBGameMode::ToggleGrapple()
+{
+	UWorld* World = GetWorld();
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	ATBShip* Ship = Cast<ATBShip>(Pawn);
+	if (const ATBCharacter* Character = Cast<ATBCharacter>(Pawn); !Ship && Character)
+	{
+		Ship = Character->GetCurrentShip() ? Character->GetCurrentShip() : Character->GetHomeShip();
+	}
+	UTBShipLashComponent* Lash = Ship ? Ship->GetLash() : nullptr;
+	if (!World || !Lash)
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.Grapple: no player ship."));
+		return false;
+	}
+	if (Lash->IsLashed())
+	{
+		Lash->CutLines(TEXT("tb.Grapple"));
+		return true;
+	}
+
+	ATBShip* Nearest = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	for (TActorIterator<ATBShip> It(World); It; ++It)
+	{
+		const double DistSq = FVector::DistSquared(It->GetActorLocation(), Ship->GetActorLocation());
+		if (*It != Ship && It->IsAfloat() && It->GetLash() && !It->GetLash()->IsLashed() && DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Nearest = *It;
+		}
+	}
+	if (!Nearest)
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.Grapple: no other unlashed ship afloat."));
+		return false;
+	}
+	const ETBBroadsideSide Side = Ship->GetActorTransform().InverseTransformPositionNoScale(Nearest->GetActorLocation()).Y >= 0.0
+		? ETBBroadsideSide::Starboard : ETBBroadsideSide::Port;
+	return UTBShipLashComponent::Lash(Ship, Side, Nearest, /*bInstant*/ true);
+}
+
 ATBShip* ATBGameMode::SpawnTargetShip(float DistanceCm)
 {
 	UWorld* World = GetWorld();

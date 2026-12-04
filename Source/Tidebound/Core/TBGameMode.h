@@ -14,6 +14,7 @@ class ATBCharacter;
  * - `tb.OnFoot [near|pier]` (test): leave the helm (no argument, same as E), or leave it and appear on the nearest
  *   other ship's deck (`near`) or on the actor tagged OnFootStartTag (`pier`). On foot, run it again to go back to
  *   your ship's helm.
+ * - `tb.Grapple` (test): instantly lash your ship to the nearest other ship, or cut the lines if already lashed.
  * With bStartAtHelm the player starts as its character standing at the ship's wheel, already sailing.
  */
 UCLASS()
@@ -38,6 +39,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	APawn* ToggleOnFoot(const FString& Where);
+
+	/**
+	 * Test (tb.Grapple): lash the player's ship (the one at whose helm or on whose deck the player is, else the home ship)
+	 * straight into the lashed pose with the nearest other afloat ship, skipping range checks and the pull.
+	 * If it is already lashed, cut the lines instead. Returns true if something changed.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
+	bool ToggleGrapple();
 
 	/** Spawn the player's character at its ship's wheel and give it the helm (Phase 2). Off = Phase 1 style, ship only. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound")

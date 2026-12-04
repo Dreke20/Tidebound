@@ -12,6 +12,7 @@
 #include "Interaction/TBGrappleComponent.h"
 #include "Ships/TBShipLashComponent.h"
 #include "Characters/TBCharacter.h"
+#include "AI/TBShipAIController.h"
 #include "Engine/World.h"
 #include "Tidebound.h"
 #include "Camera/CameraComponent.h"
@@ -117,6 +118,15 @@ void ATBShip::YieldController()
 	AController* Current = GetController();
 	if (!HasAuthority() || !Current || Current->IsPlayerController())
 	{
+		return;
+	}
+	if (const ATBShipAIController* AI = Cast<ATBShipAIController>(Current); AI && AI->IsStruck())
+	{
+		// Spec 7.3: the struck ship is taken. Its AI goes for good, so a respawn doesn't hand the ship back.
+		Current->UnPossess();
+		Current->Destroy();
+		YieldedController.Reset();
+		UE_LOG(LogTidebound, Log, TEXT("%s is taken: %s removed"), *GetName(), *GetNameSafe(AI));
 		return;
 	}
 	YieldedController = Current;
