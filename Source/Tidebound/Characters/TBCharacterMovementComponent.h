@@ -64,6 +64,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character|Movement")
 	float SampleWaterHeight(const FVector& Location) const;
 
+	/** Calm sea level (cm) under a world location, without waves. */
+	float SampleCalmWaterHeight(const FVector& Location) const;
+
 	virtual float GetMaxSpeed() const override;
 
 protected:
@@ -74,11 +77,16 @@ private:
 	void PhysSwim(float DeltaTime, int32 Iterations);
 	void PhysClimb(float DeltaTime, int32 Iterations);
 
+	/** Ground (not a ship) under Location within reach of a wader, found by a trace straight down. */
+	bool FindWadeGround(const FVector& Location, FHitResult& OutHit) const;
+
 	bool bSprinting = false;
 	float DataWalkSpeed = 400.f;
 	float DataSprintSpeed = 650.f;
 	float EnterWaterDepth = -50.f;
 	float SwimDepth = 120.f;
+	float WadeDepth = 110.f;
+	float WadeExitMargin = 15.f;
 	float SwimSpeed = 250.f;
 	float SwimHeightInterpSpeed = 4.f;
 	float SwimFriction = 2.f;

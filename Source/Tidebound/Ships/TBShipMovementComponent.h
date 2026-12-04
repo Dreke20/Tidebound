@@ -117,6 +117,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", ClampMax = "1"))
 	float CollisionRestitution = 0.1f;
 
+	/** Slower contacts (a ship resting against a shore, pressed by the current) are not collisions: no push-back, log or OnShipCollision. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float MinImpactSpeed = 0.2f;
+
+	/** Sea current added to the ship's motion this tick (current x CurrentScale), m/s. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
+	FVector GetCurrentDrift() const { return CurrentDrift; }
+
 	/** Test-only drive force added to the sail drive. Lets the ship move before the sails exist (T4); leave 0 in play. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Debug")
 	float DebugDriveForce = 0.f;
@@ -144,6 +152,12 @@ private:
 	void FindWaterBody();
 
 	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
+
+	/** Sea current at the ship x CurrentScale, m/s (zero without an ATBCurrentManager). */
+	FVector SampleCurrent(const FVector& Location, const UTBShipData& Data);
+	TWeakObjectPtr<class ATBCurrentManager> CurrentManager;
+	float CurrentSearchTimer = 0.f;
+	FVector CurrentDrift = FVector::ZeroVector;
 	float WaterSearchTimer = 0.f;
 
 	void HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right);

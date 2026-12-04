@@ -205,6 +205,11 @@ void ATBCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 P
 	if (Move && Move->IsOverboard() && !bWasSwimming)
 	{
 		StrandedTime = 0.f;
+		if (PrevMovementMode == MOVE_Walking)
+		{
+			UE_LOG(LogTidebound, Log, TEXT("%s: waded out of its depth"), *GetName()); // no splash for walking in
+			return;
+		}
 		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 		const FVector At(Feet.X, Feet.Y, Move->SampleWaterHeight(Feet));
 		if (SplashSystem)

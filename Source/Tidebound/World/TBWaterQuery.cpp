@@ -51,3 +51,13 @@ float TBWater::SampleHeight(const UWaterBodyComponent* Body, const FVector& Worl
 	// Inside an exclusion volume the wave data is invalid: use the calm water plane there.
 	return Query.IsInExclusionVolume() ? Query.GetWaterPlaneLocation().Z : Query.GetWaterSurfaceLocation().Z;
 }
+
+float TBWater::SampleCalmHeight(const UWaterBodyComponent* Body, const FVector& WorldLocation, float Fallback)
+{
+	if (!Body)
+	{
+		return Fallback;
+	}
+	const TValueOrError<FWaterBodyQueryResult, EWaterBodyQueryError> Result = Body->TryQueryWaterInfoClosestToWorldLocation(WorldLocation, EWaterBodyQueryFlags::ComputeLocation);
+	return Result.HasValue() ? Result.GetValue().GetWaterPlaneLocation().Z : Fallback;
+}

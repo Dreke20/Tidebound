@@ -116,6 +116,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
 	float KeelGrip = 6.f;
 
+	/** Share of the sea current (ATBCurrentManager) added to the ship's velocity (Phase 3 spec 1.3). 1 = drifts with it fully. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sailing", meta = (ClampMin = "0"))
+	float CurrentScale = 1.f;
+
 	/**
 	 * Efficiency (0..1) vs wind angle in degrees (0 = into the wind, 180 = dead downwind).
 	 * Edit inline, or point External Curve at a shared UCurveFloat asset.

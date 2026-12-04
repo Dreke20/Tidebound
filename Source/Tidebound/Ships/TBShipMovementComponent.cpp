@@ -8,6 +8,7 @@ PRAGMA_DISABLE_DEPRECATION_WARNINGS
 #include "GameFramework/Character.h"
 PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "World/TBWaterQuery.h"
+#include "World/TBCurrentManager.h"
 #include "WaterBodyComponent.h"
 
 #include "DrawDebugHelpers.h"
@@ -249,7 +250,9 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const FVector Forward = FRotator(0.f, NewYaw, 0.f).Vector();
 	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
 
-	FVector Delta = (Forward * ForwardSpeed + Right * SidewaysSpeed) * TBShipMovement::CmPerMeter * DeltaTime;
+	// The sea current carries the ship on top of its own way (Phase 3 spec 1.3); it stays out of Forward/SidewaysSpeed.
+	CurrentDrift = SampleCurrent(Location, *Data);
+	FVector Delta = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter * DeltaTime;
 	Delta.Z = NewZ - Location.Z;
 
 	FHitResult Hit;
@@ -270,7 +273,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, /*bHandleImpact*/ false);
 	}
 
-	Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed) * TBShipMovement::CmPerMeter;
+	Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter;
 	UpdateComponentVelocity();
 
 	if (bLogMovement)
@@ -334,6 +337,32 @@ void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float Targ
 	UpdateComponentVelocity();
 }
 
+FVector UTBShipMovementComponent::SampleCurrent(const FVector& Location, const UTBShipData& Data)
+{
+	if (Data.CurrentScale <= 0.f)
+	{
+		return FVector::ZeroVector;
+	}
+	// Find the manager once, then retry every few seconds while there is none (most test maps have no current).
+	if (!CurrentManager.IsValid())
+	{
+		CurrentSearchTimer -= GetWorld()->GetDeltaSeconds();
+		if (CurrentSearchTimer > 0.f)
+		{
+			return FVector::ZeroVector;
+		}
+		CurrentSearchTimer = 5.f;
+		CurrentManager = ATBCurrentManager::Find(this);
+		if (!CurrentManager.IsValid())
+		{
+			return FVector::ZeroVector;
+		}
+	}
+	FVector Current = CurrentManager->GetCurrentAt(Location) * Data.CurrentScale;
+	Current.Z = 0.0;
+	return Current;
+}
+
 void UTBShipMovementComponent::HandleBlockingHit(const FHitResult& Hit, const FVector& Forward, const FVector& Right)
 {
 	const FVector Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, 0.f).GetSafeNormal();
@@ -352,11 +381,17 @@ void UTBShipMovementComponent::HandleBlockingHit(const FHitResult& Hit, const FV
 	ForwardSpeed = FMath::Max(0.f, FVector::DotProduct(Vel2D, Forward));
 	SidewaysSpeed = FVector::DotProduct(Vel2D, Right);
 
+	// Resting against a shore (the current pressing a drifting hull onto it) isn't a collision: no push-back or event.
+	const float ImpactSpeed = FMath::Max(0.f, IntoSurface);
+	if (ImpactSpeed < MinImpactSpeed)
+	{
+		return;
+	}
+
 	// Push the hull back off the surface so it does not grind along it.
 	FHitResult PushHit;
 	SafeMoveUpdatedComponent(Normal * CollisionPushBack, UpdatedComponent->GetComponentQuat(), true, PushHit);
 
-	const float ImpactSpeed = FMath::Max(0.f, IntoSurface);
 	UE_LOG(LogTidebound, Log, TEXT("%s hit %s at %.2f m/s"), *GetNameSafe(GetOwner()), *GetNameSafe(Hit.GetActor()), ImpactSpeed);
 	OnShipCollision.Broadcast(Hit, ImpactSpeed);
 }

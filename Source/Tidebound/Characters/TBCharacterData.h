@@ -47,6 +47,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
 	float SwimDepth = 120.f;
 
+	/** Ground under water shallower than this is waded (walking); deeper, you swim (Phase 3: shallows round islands). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
+	float WadeDepth = 110.f;
+
+	/** A swimmer stands up once the ground under them is this much shallower than WadeDepth (stops flicking at the edge). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
+	float WadeExitMargin = 15.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
 	float SwimSpeed = 250.f;
 

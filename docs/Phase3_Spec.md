@@ -319,13 +319,24 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
 
 ## 13. Task list (do in order; one commit per task)
 
-- [ ] T1 `L_Wreckfall`:
+- [x] T1 `L_Wreckfall`:
   - Wreckfall and the Tidewright isle as `ATBIsland`, the reef wreck placed.
   - `ATBCurrentManager` and ship current drift.
   - The island as a movement base: walk it, aboard tracking ignores islands, ships ground on the shelf.
   - Perf check of a stepped island (§1.2).
-  - Island materials: source, adapt and log 2–4 CC0 sand and rock materials.
+  - [ ] Island materials: source, adapt and log 2–4 CC0 sand and rock materials. *Open: waiting on Rod's OK to download; greybox sand/grass/rock MIs for now.*
   - Console: `tb.SinkStep`, `tb.DriftStep`.
+  - *Done notes (2026-12-04):*
+    - Islands are heightfield OBJs from `SourceArt/Greybox/gen_islands.py` (Wreckfall 300×200 m, peak 15 m; Tidewright peak 10 m), complex-as-simple collision.
+    - Wading: depth is measured from the **calm** sea level (`TBWater::SampleCalmHeight`), not the wave surface, so crests on the beach don't flip you into swimming. `WadeDepth` 110 cm, `WadeExitMargin` 15 cm (`UTBCharacterData`).
+    - `L_Wreckfall` uses its own calmer waves (`GerstnerWaves_Wreckfall`, max amplitude 40 cm): sailing here is calmer than in `L_SailTest`. Tune in playtests.
+    - Ships: `MinImpactSpeed` (0.2 m/s) on the movement component: slower contacts (current drift against a shore) get no push-back, log or event. `UTBShipData::CurrentScale` scales the current per ship.
+    - Grounding under sail still bumps and slides a little up the shelf: T5 (soft grounding) should settle it.
+    - Tidewright's `DriftFreezeRadius` is 800 m (Wreckfall 1.5 km): it drifts 12 m every 30 s while no one is near.
+    - The Tidewright ruin has a teal tide-glass beacon (`MI_TideGlass`) visible from the Wreckfall hill.
+    - Tremor: `CS_Tremor` camera shake (1.4 s); no rumble sound yet.
+    - Perf: ~58–59 fps, unchanged with repeated sink and drift steps.
+    - `L_Wreckfall` uses the existing game mode and sloop start for now; the washed-up beach start comes in a later task.
 - [ ] T2 Resources:
   - hold interactions in `UTBInteractableComponent`, with HUD progress;
   - `UTBResourceData` DAs, `UTBInventoryComponent`, `UTBResourceNodeComponent` (hold to gather, charges, regrow);

@@ -34,6 +34,8 @@ void UTBCharacterMovementComponent::ApplyCharacterData(const UTBCharacterData* D
 	StayBasedInAirHeight = Data->StayBasedInAirHeight;
 	EnterWaterDepth = Data->EnterWaterDepth;
 	SwimDepth = Data->SwimDepth;
+	WadeDepth = Data->WadeDepth;
+	WadeExitMargin = Data->WadeExitMargin;
 	SwimSpeed = Data->SwimSpeed;
 	SwimHeightInterpSpeed = Data->SwimHeightInterpSpeed;
 	SwimFriction = Data->SwimFriction;
@@ -76,21 +78,60 @@ float UTBCharacterMovementComponent::SampleWaterHeight(const FVector& Location) 
 	return TBWater::SampleHeight(OceanBody.Get(), Location, /*bSimpleWaves*/ false, 0.f);
 }
 
+float UTBCharacterMovementComponent::SampleCalmWaterHeight(const FVector& Location) const
+{
+	if (!OceanBody.IsValid())
+	{
+		OceanBody = TBWater::FindOceanBody(GetWorld());
+	}
+	return TBWater::SampleCalmHeight(OceanBody.Get(), Location, 0.f);
+}
+
 void UTBCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
 
-	// Overboard: feet below the surface (plus EnterWaterDepth) while not standing on a ship.
+	// Overboard: feet below the surface (plus EnterWaterDepth) while not standing on a ship, unless there is ground under
+	// the water shallow enough to wade (Phase 3: island shallows).
 	if (!CharacterOwner || !UpdatedComponent || (MovementMode != MOVE_Falling && MovementMode != MOVE_Walking) || GetBaseShip())
 	{
 		return;
 	}
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	const float Feet = Location.Z - CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	if (Feet < SampleWaterHeight(Location) + EnterWaterDepth)
+	const float Surface = SampleWaterHeight(Location);
+	if (Feet >= Surface + EnterWaterDepth)
 	{
-		SetMovementMode(MOVE_Custom, static_cast<uint8>(ETBCustomMove::Swim));
+		return;
 	}
+	// Depth is measured from the calm sea level, not the passing wave: a crest washing up the beach doesn't sweep you off
+	// your feet, and the wade/swim line doesn't flicker with every wave.
+	FHitResult Ground;
+	if (FindWadeGround(Location, Ground) && SampleCalmWaterHeight(Location) - Ground.ImpactPoint.Z < WadeDepth)
+	{
+		return; // wading
+	}
+	SetMovementMode(MOVE_Custom, static_cast<uint8>(ETBCustomMove::Swim));
+}
+
+bool UTBCharacterMovementComponent::FindWadeGround(const FVector& Location, FHitResult& OutHit) const
+{
+	if (!CharacterOwner)
+	{
+		return false;
+	}
+	// Far enough down to find the bottom under a swimmer (feet SwimDepth under the surface) in water up to WadeDepth deep.
+	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector End = Location - FVector(0.f, 0.f, HalfHeight + WadeDepth + SwimDepth);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBWadeGround), false, CharacterOwner);
+	FCollisionResponseParams Response;
+	InitCollisionParams(Params, Response);
+	if (!GetWorld()->LineTraceSingleByChannel(OutHit, Location, End, UpdatedComponent->GetCollisionObjectType(), Params, Response))
+	{
+		return false;
+	}
+	// Ships aren't ground: a swimmer alongside a hull stays a swimmer (they climb the nets).
+	return IsWalkable(OutHit) && !Cast<ATBShip>(OutHit.GetActor());
 }
 
 void UTBCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
@@ -115,6 +156,18 @@ void UTBCharacterMovementComponent::PhysSwim(float DeltaTime, int32 Iterations)
 	{
 		return;
 	}
+	// Shallow enough to stand: wade out (fall the last few cm onto the bottom, then walk).
+	{
+		FHitResult Ground;
+		const FVector Here = UpdatedComponent->GetComponentLocation();
+		if (FindWadeGround(Here, Ground) && SampleCalmWaterHeight(Here) - Ground.ImpactPoint.Z < WadeDepth - WadeExitMargin)
+		{
+			SetMovementMode(MOVE_Falling);
+			StartNewPhysics(DeltaTime, Iterations);
+			return;
+		}
+	}
+
 	// Horizontal: input acceleration up to SwimSpeed, no sprint, no jump.
 	Acceleration.Z = 0.f;
 	Velocity.Z = 0.f;

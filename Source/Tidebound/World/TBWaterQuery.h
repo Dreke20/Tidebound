@@ -16,4 +16,7 @@ namespace TBWater
 	 * Returns Fallback when Body is null or the query fails; inside an exclusion volume returns the calm water plane.
 	 */
 	TIDEBOUND_API float SampleHeight(const UWaterBodyComponent* Body, const FVector& WorldLocation, bool bSimpleWaves, float Fallback);
+
+	/** Calm sea level (cm) at a world XY: the water plane without waves (wading depth in the shallows). Fallback if none. */
+	TIDEBOUND_API float SampleCalmHeight(const UWaterBodyComponent* Body, const FVector& WorldLocation, float Fallback);
 }
