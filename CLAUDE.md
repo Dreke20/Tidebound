@@ -51,3 +51,7 @@ Crew, melee, interiors and multiplayer are out of scope for Phase 2 even if they
 Painterly stylized realism. Golden-hour warm light, teal water and shadows. Teal glow = Tidewright magic only; violet = the Drowned Choir.
 Concept keyframes: `Content/Tidebound/Art/Concept/` (`TB_KF06_ship_lineup.png` is the canonical ship design reference).
 Phase 1 uses greybox meshes only — no final art.
+
+## Asset sourcing
+
+Free assets or ones we create only — never paid, subscribed, or trialled. Full instructions: `docs/Asset_Sourcing.md`. Log every sourced asset in `docs/Asset_Licenses.md`. Do not let art sourcing derail the current phase; keep playable meshes greybox until Dreke says otherwise.
