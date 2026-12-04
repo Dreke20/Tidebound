@@ -11,6 +11,8 @@
 #include "UI/TBOnFootHUDWidget.h"
 #include "Interaction/TBHelmComponent.h"
 #include "Building/TBBuildComponent.h"
+#include "Interaction/TBAnchorComponent.h"
+#include "Ships/TBShipData.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
@@ -97,6 +99,10 @@ void ATBShipPlayerController::SetupInputComponent()
 	if (RepairAction)
 	{
 		EIC->BindAction(RepairAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnRepair);
+	}
+	if (WeighAnchorAction)
+	{
+		EIC->BindAction(WeighAnchorAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnWeighAnchor);
 	}
 
 	// On foot. Only IMC_OnFoot maps these, so they never fire at the helm.
@@ -415,5 +421,18 @@ void ATBShipPlayerController::OnRepair(const FInputActionValue& Value)
 	if (ATBShip* Ship = GetShip())
 	{
 		Ship->RepairWorstLeak();
+	}
+}
+
+void ATBShipPlayerController::OnWeighAnchor(const FInputActionValue& Value)
+{
+	// Held at the helm: weigh at HelmWeighScale times the hand-hauling time (slower than the bow or the capstan).
+	ATBShip* Ship = GetShip();
+	UTBAnchorComponent* Anchor = Ship ? Ship->GetAnchor() : nullptr;
+	const UTBShipData* Data = Ship ? Ship->GetShipData() : nullptr;
+	if (Anchor && Data && Anchor->IsAnchored())
+	{
+		const float Seconds = FMath::Max(Data->WeighTime * Data->HelmWeighScale, 0.1f);
+		Anchor->AddWeighProgress(GetWorld()->GetDeltaSeconds() / Seconds);
 	}
 }

@@ -2,6 +2,7 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipLashComponent.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Tidebound.h"
 // UE 5.8's Character.h trips C4996 on its own GetMovementBase override; not our code.
 PRAGMA_DISABLE_DEPRECATION_WARNINGS
@@ -183,20 +184,6 @@ void UTBShipMovementComponent::SetSinkPose(float PitchDeg, float RollDeg, float 
 void UTBShipMovementComponent::SetControlEnabled(bool bEnabled)
 {
 	if (HasMovementAuthority()) { bControlEnabled = bEnabled; }
-}
-
-void UTBShipMovementComponent::SetHeld(bool bNewHeld)
-{
-	if (HasMovementAuthority() && bHeld != bNewHeld)
-	{
-		bHeld = bNewHeld;
-		if (bHeld)
-		{
-			ForwardSpeed = 0.f;
-			SidewaysSpeed = 0.f;
-		}
-		UE_LOG(LogTidebound, Log, TEXT("%s: %s"), *GetNameSafe(GetOwner()), bHeld ? TEXT("held in place") : TEXT("released"));
-	}
 }
 
 bool UTBShipMovementComponent::FindSeaBed(const FVector& WorldPoint, float TopZ, float BottomZ, float& OutZ) const
@@ -390,7 +377,10 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	// 3. Sail + rudder.
 	const float Mass = FMath::Max(1.f, Data->Mass);
 	// Flooding slows the ship; once it founders (control off) it only coasts.
-	const float TotalDrive = bControlEnabled ? (DriveForce + DebugDriveForce) * FloodSpeedMultiplier : 0.f;
+	// Anchored (spec 7): the sails only strain against the rode; the ship swings on it instead (below).
+	const UTBAnchorComponent* Anchor = Ship ? Ship->GetAnchor() : nullptr;
+	const bool bAnchored = Anchor && Anchor->IsAnchored();
+	const float TotalDrive = bControlEnabled && !bAnchored ? (DriveForce + DebugDriveForce) * FloodSpeedMultiplier : 0.f;
 	ForwardSpeed += (TotalDrive - Data->Drag * ForwardSpeed * FMath::Abs(ForwardSpeed)) / Mass * DeltaTime;
 	ForwardSpeed = FMath::Clamp(ForwardSpeed, 0.f, Data->MaxSpeed * FloodSpeedMultiplier); // no reversing under sail
 
@@ -405,13 +395,22 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		ForwardSpeed *= Keep;
 		SidewaysSpeed *= Keep;
 	}
-	if (bHeld)
-	{
-		ForwardSpeed = 0.f;
-		SidewaysSpeed = 0.f;
-	}
 
-	const float NewYaw = Yaw + (bControlEnabled ? YawRateDeg + DebugYawRate : 0.f) * DeltaTime;
+	// The sea current carries the ship on top of its own way (Phase 3 spec 1.3); it stays out of Forward/SidewaysSpeed.
+	CurrentDrift = SampleCurrent(Location, *Data);
+
+	float YawRate = bControlEnabled ? YawRateDeg + DebugYawRate : 0.f;
+	if (bAnchored)
+	{
+		// Lie bow-to-current: the bow turns to point up-current.
+		YawRate = 0.f;
+		if (CurrentDrift.SizeSquared2D() > FMath::Square(0.02f))
+		{
+			const float Target = FMath::RadiansToDegrees(FMath::Atan2(-CurrentDrift.Y, -CurrentDrift.X));
+			YawRate = FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw, Target) * AnchorSwingGain, -Data->AnchorSwingSpeed, Data->AnchorSwingSpeed);
+		}
+	}
+	const float NewYaw = Yaw + YawRate * DeltaTime;
 
 	// 4. Integrate and sweep.
 	const float Heel = bControlEnabled ? HeelRollDeg : 0.f;
@@ -419,9 +418,31 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	const FVector Forward = FRotator(0.f, NewYaw, 0.f).Vector();
 	const FVector Right = FRotator(0.f, NewYaw + 90.f, 0.f).Vector();
 
-	// The sea current carries the ship on top of its own way (Phase 3 spec 1.3); it stays out of Forward/SidewaysSpeed.
-	CurrentDrift = bHeld ? FVector::ZeroVector : SampleCurrent(Location, *Data);
-	FVector Delta = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter * DeltaTime;
+	FVector Move = Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift; // m/s
+	if (bAnchored)
+	{
+		// The rode (spec 7, risk table): a velocity clamp before the move, not a position snap after it. At the end of the
+		// rode the outward part of the motion is removed; beyond it (the island stepped) the ship is drawn back.
+		FVector Off = Location - Anchor->GetAnchorPoint();
+		Off.Z = 0.0;
+		const float Dist = Off.Size();
+		const float Rode = Anchor->GetRodeLength();
+		if (Dist > 1.f && Dist >= Rode)
+		{
+			const FVector Out = Off / Dist;
+			const float Outward = FVector::DotProduct(Move, Out);
+			if (Outward > 0.f)
+			{
+				Move -= Out * Outward;
+			}
+			Move -= Out * FMath::Min((Dist - Rode) / TBShipMovement::CmPerMeter * RodePullBackRate, RodeMaxPullBack);
+			// What the hull keeps as its own way after the rode took up the strain.
+			const FVector Own = Move - CurrentDrift;
+			ForwardSpeed = FMath::Max(0.f, static_cast<float>(FVector::DotProduct(Own, Forward)));
+			SidewaysSpeed = static_cast<float>(FVector::DotProduct(Own, Right));
+		}
+	}
+	FVector Delta = Move * TBShipMovement::CmPerMeter * DeltaTime;
 	Delta.Z = NewZ - Location.Z;
 
 	FHitResult Hit;
@@ -436,7 +457,8 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		Hit = FHitResult();
 		SafeMoveUpdatedComponent(Rest, NewRotation, /*bSweep*/ true, Hit);
 	}
-	if (Hit.IsValidBlockingHit())
+	const bool bBlocked = Hit.IsValidBlockingHit();
+	if (bBlocked)
 	{
 		HandleBlockingHit(Hit, Forward, Right);
 		// Slide along a shore, never up it: a hull meeting a sloping shelf would otherwise ride up the slope.
@@ -450,7 +472,9 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		}
 	}
 
-	Velocity = (Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift) * TBShipMovement::CmPerMeter;
+	// After a hit, HandleBlockingHit has taken the into-surface speed off the hull's own way.
+	Velocity = (bBlocked ? Forward * ForwardSpeed + Right * SidewaysSpeed + CurrentDrift : Move) * TBShipMovement::CmPerMeter;
+	Velocity.Z = 0.0;
 	UpdateComponentVelocity();
 
 	if (bLogMovement)

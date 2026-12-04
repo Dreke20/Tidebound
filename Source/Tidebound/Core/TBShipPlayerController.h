@@ -106,6 +106,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> FireAction;
 
+	/** Hold to weigh the anchor from the helm (T, D-pad down), slower than at the bow or capstan. Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> WeighAnchorAction;
+
 	/** Plug the worst leak (R, gamepad Y / Triangle). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> RepairAction;
@@ -170,4 +174,5 @@ private:
 	void OnAimElevation(const FInputActionValue& Value);
 	void OnFire(const FInputActionValue& Value);
 	void OnRepair(const FInputActionValue& Value);
+	void OnWeighAnchor(const FInputActionValue& Value);
 };

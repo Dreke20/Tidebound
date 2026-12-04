@@ -724,8 +724,8 @@ void ATBCharacter::BeginInteract()
 		return;
 	}
 	HoldTarget = Focus;
-	HoldElapsed = 0.f;
 	HoldDuration = Hold;
+	HoldElapsed = Hold * FMath::Clamp(Focus->GetHoldStartFraction(this), 0.f, 0.99f); // kept progress (hauling an anchor)
 }
 
 void ATBCharacter::EndInteract()
@@ -752,14 +752,23 @@ void ATBCharacter::UpdateHold(float DeltaSeconds)
 		return;
 	}
 	HoldElapsed += DeltaSeconds;
+	if (HasAuthority())
+	{
+		Target->OnHoldProgress(this, FMath::Clamp(HoldElapsed / FMath::Max(HoldDuration, UE_KINDA_SMALL_NUMBER), 0.f, 1.f));
+	}
 	if (HoldElapsed < HoldDuration)
 	{
 		return;
 	}
 	TryInteract();
-	// Key still down: go again (gather on) if it can still be used; UpdateHold drops it next tick otherwise.
-	HoldElapsed = 0.f;
+	// Key still down: go again (gather on) if it can still be used; UpdateHold drops it next tick otherwise. A use that is
+	// now a tap (an anchor just hauled in, which a tap would let go again) ends the hold instead.
 	HoldDuration = Target->GetHoldTime(this);
+	HoldElapsed = HoldDuration * FMath::Clamp(Target->GetHoldStartFraction(this), 0.f, 0.99f);
+	if (HoldDuration <= 0.f)
+	{
+		HoldTarget.Reset();
+	}
 }
 
 void ATBCharacter::DrawBaseDebug() const

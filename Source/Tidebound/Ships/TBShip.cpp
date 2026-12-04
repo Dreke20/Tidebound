@@ -10,6 +10,7 @@
 #include "Interaction/TBHelmComponent.h"
 #include "Interaction/TBClimbPointComponent.h"
 #include "Interaction/TBGrappleComponent.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Ships/TBShipLashComponent.h"
 #include "Characters/TBCharacter.h"
 #include "AI/TBShipAIController.h"
@@ -47,6 +48,9 @@ ATBShip::ATBShip()
 
 	Helm = CreateDefaultSubobject<UTBHelmComponent>(TEXT("Helm"));
 	Helm->SetupAttachment(HullMesh);
+
+	Anchor = CreateDefaultSubobject<UTBAnchorComponent>(TEXT("Anchor"));
+	Anchor->SetupAttachment(HullMesh);
 
 	// Boarding nets, one each side under the gangway, forward of the mast (hull-local; each ship Blueprint can move them).
 	ClimbPort = CreateDefaultSubobject<UTBClimbPointComponent>(TEXT("ClimbPort"));
@@ -110,11 +114,6 @@ void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)
 	if (HasAuthority())
 	{
 		Helmsman = NewHelmsman;
-		// A newly built raft is held where it was built until someone takes the helm (stand-in for the T6 anchor).
-		if (NewHelmsman && ShipMovement)
-		{
-			ShipMovement->SetHeld(false);
-		}
 	}
 }
 
@@ -155,6 +154,10 @@ void ATBShip::HandleSinkingStarted(UTBHullComponent* InHull)
 
 void ATBShip::HandleHullRespawned(UTBHullComponent* InHull)
 {
+	if (HasAuthority() && Anchor)
+	{
+		Anchor->StowAnchor(); // a respawned ship comes back with its anchor up
+	}
 	// The AI that stepped aside takes its ship back when it respawns, unless a player holds the helm.
 	AController* Yielded = YieldedController.Get();
 	if (HasAuthority() && Yielded && !GetController() && !Helmsman.IsValid() && !Yielded->GetPawn())
@@ -254,6 +257,11 @@ void ATBShip::DebugHullHit(float LocalX, float LocalY, float LocalZ, float Damag
 UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
 {
 	return InSide == ETBBroadsideSide::Port ? PortBroadside : StarboardBroadside;
+}
+
+bool ATBShip::IsAnchored() const
+{
+	return Anchor && Anchor->IsAnchored();
 }
 
 bool ATBShip::HasGuns() const

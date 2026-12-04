@@ -39,6 +39,21 @@ public:
 	/** Seconds the interact key must be held to use this (Phase 3 spec 2). 0 = a tap, as in Phase 2. */
 	virtual float GetHoldTime(const ATBCharacter* Character) const { return HoldTime; }
 
+	/**
+	 * Hold progress kept between holds (Phase 3 T6: hauling an anchor). A new hold starts at this fraction of the hold time;
+	 * 0 = from the start, as for gathering.
+	 */
+	virtual float GetHoldStartFraction(const ATBCharacter* Character) const { return 0.f; }
+
+	/** Called every tick of a hold with its progress (0..1), before Interact at 1. Components that keep progress store it. */
+	virtual void OnHoldProgress(ATBCharacter* Character, float Fraction) {}
+
+	/**
+	 * The prompt is a reason it can't be used now ("Too deep to anchor"): the HUD shows it without the key. It stays the focus
+	 * so the player sees why; Interact refuses.
+	 */
+	virtual bool IsBlocked(const ATBCharacter* Character) const { return false; }
+
 	/** Radius around this component's location that counts as looking at it. */
 	float GetFocusRadius() const { return FocusRadius; }
 

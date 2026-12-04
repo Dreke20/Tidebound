@@ -8,6 +8,7 @@
 #include "Survival/TBVitalsComponent.h"
 #include "Building/TBBuildComponent.h"
 #include "Building/TBBuildableData.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
@@ -91,7 +92,8 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FontSize);
 	const float HoldProgress = Character->GetHoldProgress();
 	const bool bHold = Focus->GetHoldTime(Character) > 0.f;
-	const FString Key = (bHold ? TEXT("Hold [") : TEXT("[")) + GetInteractKeyText().ToString() + TEXT("]  ");
+	const bool bBlocked = Focus->IsBlocked(Character); // a reason, not a use: no key
+	const FString Key = bBlocked ? FString() : (bHold ? TEXT("Hold [") : TEXT("[")) + GetInteractKeyText().ToString() + TEXT("]  ");
 	const FString Text = Focus->GetPrompt(Character).ToString();
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 	const FVector2f KeySize = Measure->Measure(Key, Font);
@@ -384,12 +386,21 @@ int32 UTBOnFootHUDWidget::PaintShipStrip(const ATBCharacter& Character, const FG
 	}
 	for (const ETBBroadsideSide Side : { ETBBroadsideSide::Port, ETBBroadsideSide::Starboard })
 	{
-		if (const UTBBroadsideComponent* Broadside = Ship->GetBroadside(Side))
+		if (const UTBBroadsideComponent* Broadside = Ship->GetBroadside(Side); Broadside && Broadside->HasGuns())
 		{
 			const bool bReady = Broadside->IsLoaded();
 			Row(Side == ETBBroadsideSide::Port ? TEXT("Port") : TEXT("Stbd"), bReady ? 1.f : Broadside->GetReloadFraction(),
 				bReady ? ReloadReadyColor : ReloadingColor, bReady ? TEXT("ready") : FString());
 		}
+	}
+
+	// Phase 3 spec 7: "Anchored off Wreckfall" / "Weighing anchor n%".
+	if (const UTBAnchorComponent* Anchor = Ship->GetAnchor(); Anchor && Anchor->IsAnchored())
+	{
+		Text(Anchor->GetWeighProgress() > 0.f
+			? FString::Printf(TEXT("Weighing anchor %d%%"), FMath::RoundToInt(Anchor->GetWeighProgress() * 100.f))
+			: Anchor->GetAnchoredText().ToString(), Pen, TextColor);
+		Pen.Y += RowH;
 	}
 
 	// Spec 10: "Lashed to ..." while your ship is lashed (or still hauling the other alongside).

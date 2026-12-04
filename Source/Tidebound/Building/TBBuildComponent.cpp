@@ -9,7 +9,7 @@
 #include "World/TBIsland.h"
 #include "World/TBWaterQuery.h"
 #include "Ships/TBShip.h"
-#include "Ships/TBShipMovementComponent.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "WaterBodyComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -155,10 +155,11 @@ AActor* UTBBuildComponent::PlacePiece(UTBBuildableData* Buildable, FVector Locat
 	Piece->FinishSpawning(Transform);
 	if (ATBShip* Ship = Cast<ATBShip>(Piece))
 	{
-		// The raft (spec 6) floats free; it is held where it was built until someone takes its helm (the T6 anchor's stand-in).
-		if (UTBShipMovementComponent* ShipMove = Ship->GetShipMovement())
+		// The raft (spec 6) floats free with its anchor already let go, so it doesn't drift off before you board.
+		UTBAnchorComponent* Anchor = Ship->GetAnchor();
+		if (!Anchor || !Anchor->LetGoAnchor(/*bForce*/ true))
 		{
-			ShipMove->SetHeld(true);
+			UE_LOG(LogTidebound, Warning, TEXT("%s: built without its anchor down (no anchor, or no sea bed under the bow)"), *Ship->GetName());
 		}
 	}
 	else

@@ -184,6 +184,36 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Buoyancy", meta = (ClampMin = "0"))
 	float ListInterpSpeed = 1.25f;
 
+	// ---------- Anchoring (Phase 3 spec 7) ----------
+
+	/** The anchor can only be let go below this speed through the water. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float AnchorMaxSpeed = 2.f;
+
+	/** The anchor needs an island's sea bed within this depth below the bow; deeper, it won't reach. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0", Units = "Centimeters"))
+	float AnchorMaxDepth = 1500.f;
+
+	/** Furthest the ship's pivot may swing from the anchor point. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "100", Units = "Centimeters"))
+	float RodeLength = 2500.f;
+
+	/** How fast an anchored ship turns to lie bow-to-current. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0", Units = "DegreesPerSecond"))
+	float AnchorSwingSpeed = 4.f;
+
+	/** Time to haul the anchor in by hand at the bow (from all the way down). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float WeighTime = 8.f;
+
+	/** Weighing at a capstan takes WeighTime times this. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0.05"))
+	float CapstanWeighScale = 0.5f;
+
+	/** Weighing from the helm (T) takes WeighTime times this: slower, it's done shorthanded. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anchoring", meta = (ClampMin = "0.05"))
+	float HelmWeighScale = 1.5f;
+
 	// ---------- Grounding (Phase 3 spec 6: soft grounding on island shelves) ----------
 
 	/** How deep the hull reaches below the waterline (the hull pivot). 0 = no soft grounding, only the hard stop of the sweep. */

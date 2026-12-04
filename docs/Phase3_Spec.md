@@ -427,11 +427,19 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - Wet aboard: being awash now counts at the helm too (the raft's helmsman stands on the low deck). In Wreckfall's calm sea (40 cm waves) the deck stays dry at the helm about 3–95 cm above the passing wave; in a real swell the logs are awash. Tune `DraftOffset` if it should wash more.
     - Deviation: the raft has a grapple point on each side, like every ship (a grapple throws only to its own side, so one point would make the raft board from one side only).
     - Tested in PIE with injected input: B to the raft, the reasons, place, cost taken, held; board, E at the oar (released), sails up, 3.2–3.7 m/s; helm HUD without reload rows and with the vitals inset; soft grounding; `tb.Refloat`.
-- [ ] T6 Anchoring:
+- [x] T6 Anchoring:
   - anchor (let go, haul in by hand) and capstan (on the sloop and target) interactables;
   - depth check, island-relative anchor point, rode constraint, swing;
   - helm weigh key, HUD lines;
   - unmanned drift tested.
+  - Done 2026-12-04:
+    - `UTBAnchorComponent` (every ship, at the bow; raft by the anchor stone, sloop 5.6 m forward, target 6 m). Up: "E Let go anchor", or the reason in its place ("Too fast to anchor", "Too deep to anchor"; no key shown). The depth check traces down from the bow to `AnchorMaxDepth` below the sea; the first thing that isn't a ship or a person must be an island. The point is kept in the island's frame.
+    - Down: no drive (the sails only strain; the helm HUD says so), the current still pushes, the bow swings to face the current (`AnchorSwingGain`, capped at `AnchorSwingSpeed`), and the rode is a velocity clamp at `RodeLength` (outward motion removed, plus a gentle pull back: `RodePullBackRate`, `RodeMaxPullBack`). The raft's rode is 12 m; the sloop's and target's 25 m.
+    - Weighing: one progress (0..1) shared by every way of weighing, kept when you let go part way. Raft: "Hold E Haul in anchor" at the bow (`WeighTime` 8 s). Sloop and target: "Hold E Weigh anchor" at the new `UTBCapstanComponent` (greybox capstan just forward of the mast; `CapstanWeighScale` 0.5 → 4 s); their bow offers nothing while the anchor is down. Helm: hold T / D-pad down (`IA_WeighAnchor` in `IMC_Ship`), `HelmWeighScale` 1.5 → 12 s.
+    - Holds: `UTBInteractableComponent` gained `GetHoldStartFraction`, `OnHoldProgress` and `IsBlocked`, so a hold can resume part way and report progress as it goes.
+    - HUD: helm "Anchored off Wreckfall (hold T to weigh)" / "... weighing n%", "Sails straining at the anchor"; on foot "Anchored off Wreckfall" / "Weighing anchor n%". The helm HUD's notices (lashed, anchored, aground) now stack upward above the text column, so they no longer push the vitals inset off the screen. The on-foot ship strip hides gunless broadside rows.
+    - The raft is let go on placing (replaces T5's `SetHeld`, now removed). A respawned hull stows its anchor.
+    - Tested in PIE: the raft spawns anchored, swings from −11° to −124° (bow into the current) and stops at 12.0 m on its rode; a bow haul let go at 71% resumed from 71% and stowed the anchor; unanchored and furled, the raft drifts with the current; the sloop out at sea is "Too deep", under drive "Too fast", then let go in 4–5 m of water; T at the helm and the capstan (about 4 s) weigh it; full sail while anchored stays put at 0 kn.
 - [ ] **CHECKPOINT 2: Rod builds the raft, sails round Wreckfall, anchors, goes ashore and comes back.** The raft must still be there.
 - [ ] T7 Charting: sighting, spyglass, `UTBChartSubsystem`, `WBP_Chart`, stale markers, course line and compass tick, island drift while unwatched.
 - [ ] T8 Prologue:

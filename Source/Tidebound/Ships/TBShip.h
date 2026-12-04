@@ -18,6 +18,7 @@ class UTBHelmComponent;
 class UTBClimbPointComponent;
 class UTBGrappleComponent;
 class UTBShipLashComponent;
+class UTBAnchorComponent;
 class ATBCharacter;
 
 /**
@@ -103,6 +104,13 @@ public:
 
 	UTBHelmComponent* GetHelm() const { return Helm; }
 
+	/** The bow anchor (Phase 3 spec 7). */
+	UTBAnchorComponent* GetAnchor() const { return Anchor; }
+
+	/** Anchored: the anchor is down and holding. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Anchor")
+	bool IsAnchored() const;
+
 	/** The player character standing at the wheel (null when unmanned or AI-sailed). */
 	UFUNCTION(BlueprintPure, Category = "Ship|Helm")
 	ATBCharacter* GetHelmsman() const { return Helmsman.Get(); }
@@ -137,6 +145,10 @@ protected:
 	/** The wheel: take or leave the helm (E). Place it at the helm wheel in each ship Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBHelmComponent> Helm;
+
+	/** The anchor at the bow (let go / haul in). Place it at the bow in each ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBAnchorComponent> Anchor;
 
 	/** Boarding nets: climb from the water onto the deck (E). Place them at the nets in each ship Blueprint. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")

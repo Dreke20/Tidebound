@@ -94,6 +94,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD", meta = (ClampMin = "0", ClampMax = "1"))
 	float IronsEfficiency = 0.05f;
 
+	/** After "Anchored off ...": how to weigh from the helm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD")
+	FText WeighHint = NSLOCTEXT("TBShipHUD", "WeighHint", "hold T to weigh");
+
 	// ---- Vitals inset (Phase 3 spec 12: you can starve or freeze at the helm) ----
 
 	/** Bar fill for a vital at a safe level. */

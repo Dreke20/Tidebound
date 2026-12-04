@@ -75,16 +75,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
 	void ResetMotion();
 
-	/**
-	 * Held in place (Phase 3 T5): no way, no leeway, no current drift; the hull still floats. A newly built raft is
-	 * held until someone takes its helm. Stand-in for the anchor until T6 (UTBAnchorComponent).
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Ship|Movement")
-	void SetHeld(bool bNewHeld);
-
-	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
-	bool IsHeld() const { return bHeld; }
-
 	/** Share (0..1) of the soft-grounding drag acting now: 0 = clear water under the keel, 1 = on the bottom. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Movement")
 	float GetGrounding() const { return Grounding; }
@@ -141,6 +131,18 @@ public:
 	/** Slower contacts (a ship resting against a shore, pressed by the current) are not collisions: no push-back, log or OnShipCollision. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "MetersPerSecond"))
 	float MinImpactSpeed = 0.2f;
+
+	/** An anchored ship further than its rode from the anchor (the island stepped, or it was moved) is pulled back at this many m/s per m too far. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0"))
+	float RodePullBackRate = 0.5f;
+
+	/** Cap on that pull-back. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float RodeMaxPullBack = 2.f;
+
+	/** Swing toward bow-to-current at this many deg/s per degree off (capped by AnchorSwingSpeed). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0"))
+	float AnchorSwingGain = 0.3f;
 
 	/** tb.Refloat searches this far from the ship for open water. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Grounding", meta = (ClampMin = "0", Units = "Centimeters"))
@@ -224,7 +226,6 @@ private:
 	float SinkRoll = 0.f;
 	float SinkDepth = 0.f;
 	bool bControlEnabled = true;
-	bool bHeld = false;
 	float Grounding = 0.f;
 
 	float CurrentPitch = 0.f;

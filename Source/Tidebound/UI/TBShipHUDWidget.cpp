@@ -6,6 +6,7 @@
 #include "Ships/TBShipLashComponent.h"
 #include "Characters/TBCharacter.h"
 #include "Survival/TBVitalsComponent.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -124,6 +125,49 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	const float LineH = FontSize * 1.6f;
 	FVector2f Pen(C.X + R + 24.f, C.Y - R);
 
+	// --- Notices, stacked upward above the text column so the rows below stay put ----------
+	TArray<TPair<FString, FLinearColor>> Notices;
+	// Lashed (spec 10 asks for it on foot; at the helm it matters as much: the pair sails as one).
+	const UTBShipLashComponent* Lash = Ship->GetLash();
+	if (const ATBShip* Partner = Lash ? Lash->GetPartner() : nullptr)
+	{
+		const FString PartnerName = Partner->GetShipDisplayName().ToString();
+		Notices.Emplace(Lash->IsPulling()
+			? FString::Printf(TEXT("Hauling alongside: %s  %d%%"), *PartnerName, FMath::RoundToInt(Lash->GetPullAlpha() * 100.f))
+			: FString::Printf(TEXT("Lashed to %s"), *PartnerName), AimTextColor);
+	}
+
+	// Anchor (spec 7 / 12): "Anchored off Wreckfall", the sails straining, weighing progress, the T hint.
+	const UTBAnchorComponent* Anchor = Ship->GetAnchor();
+	if (Anchor && Anchor->IsAnchored())
+	{
+		const FString Weigh = Anchor->GetWeighProgress() > 0.f
+			? FString::Printf(TEXT("  weighing %d%%"), FMath::RoundToInt(Anchor->GetWeighProgress() * 100.f))
+			: FString::Printf(TEXT("  (%s)"), *WeighHint.ToString());
+		Notices.Emplace(Anchor->GetAnchoredText().ToString() + Weigh, AimTextColor);
+		if (Sails->GetSailLevel() > 0.05f)
+		{
+			Notices.Emplace(TEXT("Sails straining at the anchor"), IronsColor);
+		}
+	}
+	// Touching bottom.
+	if (const UTBShipMovementComponent* Move = Ship->GetShipMovement())
+	{
+		if (Move->GetGrounding() >= 1.f)
+		{
+			Notices.Emplace(TEXT("Aground - sail off the slope"), IronsColor);
+		}
+		else if (Move->GetGrounding() > 0.f)
+		{
+			Notices.Emplace(TEXT("Shoaling"), AimTextColor);
+		}
+	}
+
+	for (int32 i = 0; i < Notices.Num(); ++i)
+	{
+		Text(Notices[i].Key, FVector2f(Pen.X, Pen.Y - LineH * (Notices.Num() - i)), Notices[i].Value);
+	}
+
 	Text(GetPointOfSailText().ToString(), Pen, ArrowColor);
 	Pen.Y += LineH;
 
@@ -197,37 +241,6 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		StatusRow(TEXT("Flood"), Hull->GetFlooding(), FloodColor, FloodNote);
 	}
 	Pen.Y += LineH * 0.3f;
-
-	// Lashed (spec 10 asks for it on foot; at the helm it matters as much: the pair sails as one).
-	const UTBShipLashComponent* Lash = Ship->GetLash();
-	if (const ATBShip* Partner = Lash ? Lash->GetPartner() : nullptr)
-	{
-		const FString PartnerName = Partner->GetShipDisplayName().ToString();
-		Text(Lash->IsPulling()
-			? FString::Printf(TEXT("Hauling alongside: %s  %d%%"), *PartnerName, FMath::RoundToInt(Lash->GetPullAlpha() * 100.f))
-			: FString::Printf(TEXT("Lashed to %s"), *PartnerName), Pen, AimTextColor);
-		Pen.Y += LineH;
-	}
-
-	// Held where it was built (until the T6 anchor), or touching bottom.
-	if (const UTBShipMovementComponent* Move = Ship->GetShipMovement())
-	{
-		if (Move->IsHeld())
-		{
-			Text(TEXT("Held fast"), Pen, AimTextColor);
-			Pen.Y += LineH;
-		}
-		else if (Move->GetGrounding() >= 1.f)
-		{
-			Text(TEXT("Aground - sail off the slope"), Pen, IronsColor);
-			Pen.Y += LineH;
-		}
-		else if (Move->GetGrounding() > 0.f)
-		{
-			Text(TEXT("Shoaling"), Pen, AimTextColor);
-			Pen.Y += LineH;
-		}
-	}
 
 	// --- Vitals inset (the helmsman's) ---------------------------------------------
 	const ATBCharacter* Helmsman = Ship->GetHelmsman();
