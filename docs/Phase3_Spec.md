@@ -1,0 +1,407 @@
+# Phase 3 spec: Wreckfall vertical slice
+
+> **Draft with Rod's answers folded in (2026-12-04).** Not approved yet. Don't start any task until Rod passes the Phase 2 gate and approves this spec. Rod's decisions are in §15.
+
+**Goal:** a 30-minute prologue on Wreckfall, a slowly sinking island where the colony fleet came to grief:
+- The player washes up on the beach with nothing.
+- They survive (hunger, thirst and warmth), salvage the wreck and build a tier-1 camp.
+- They build a raft, anchor it off the island and work from it.
+- They chart a course to a second, drifting island and reach it.
+- Optionally, they take a Free Captains sloop anchored there.
+
+All of it uses the Phase 1 sailing and the Phase 2 on-foot systems. Greybox, plus a few free sand and rock materials on the islands (§15.10).
+
+**Gate:** Rod and a friend each play the prologue from the beach start to the end card, with no help beyond the objective line. They must:
+- finish it in roughly 25–40 minutes;
+- feel that surviving, building and getting to sea is a pull, not a chore;
+- find anchoring and charting clear without being told how they work.
+
+It must feel like the opening of the game, solid enough to build multiplayer (Phase 4) on.
+
+**Out of scope:**
+- multiplayer and save games (the prologue is played in one sitting);
+- crafting trees, tools and hand weapons;
+- melee, crew and NPCs;
+- underwater swimming and diving;
+- day/night and weather changes;
+- tier-2+ camp pieces and ports;
+- Tidewright ruin interiors (KF04);
+- the Drowned Choir;
+- economy and ownership;
+- final art beyond the island materials.
+
+Note ideas in `docs/Phase3_Ideas.md` and don't build them.
+
+**Unchanged:**
+- Ships stay kinematic.
+- Sailing, broadsides, hull damage and leaks (Phase 1) work as now.
+- Walking, helm, swimming, climbing and grappling (Phase 2) work as now.
+- Phase 3 adds to them; it does not rework them.
+
+---
+
+## 1. Key design decisions
+
+1. **Islands are actors, not landscape.** Each island is an `ATBIsland`: a movable static mesh (later Nanite), with its shallows shelf as part of the mesh.
+   - Characters walk on it as a movement base, the same way they ride ships. Its camp pieces, resource nodes and wreck props are attached to it.
+   - Ships ground on it through their normal sweep.
+   - A UE landscape can't move. Islands need to drift and sink, so landscape is ruled out.
+2. **Islands move in steps, never per frame.** A huge collision mesh moving every frame is a cost; so is the shadow and lighting cache it would invalidate. Islands therefore move in two cases only:
+   - **Drift (Rod: only while unwatched):** while no player is within `DriftFreezeRadius` (≈ 1.5 km), the island jumps along its drift path every `DriftStepInterval`. You never see an island move. You find it somewhere other than where your chart says (§8).
+   - **Sinking (Wreckfall only):** in discrete *tremors*: a camera shake, a rumble, and the island drops `SinkStep` every `TremorInterval`. Characters standing on it ride the step because it is their base. Starting values are 25 cm every 4 minutes; Rod: tune them in playtests.
+   - Check the cost in T1 with `stat unit` and a VSM/Lumen view while the island holds still and while it steps.
+3. **One current field drives drift.** A world current (`ATBCurrentManager`, like `ATBWindManager`) gives a velocity at any location. Islands sample it for their drift, scaled by their `DriftFactor`. Ships add it to their velocity, scaled by `CurrentScale`, which is weak (≈ 0.4 m/s). So:
+   - an unmanned ship with furled sails drifts away;
+   - a ship on its anchor doesn't.
+4. **An anchor holds to what it bites.** Dropping anchor traces down from the bow. If it hits an island's shelf within `AnchorMaxDepth`, the anchor point is stored relative to that island:
+   - The ship then swings on its rode around that point (§7), and moves with the island if it drifts.
+   - In deep water the anchor finds nothing and won't hold.
+5. **Resources are counts, not items.** Wood, Rope, Cloth, Food (raw and cooked), Water. Each character and each chest holds counts per resource (`UTBInventoryComponent`). There are no slots, weight, durability or crafting tree.
+6. **The raft is the way off (Rod).** You build it at the waterline from salvage. It is an `ATBShip` like any other (`BP_Ship_Raft`, `DA_Ship_Raft`), so it uses the Phase 1 sailing and the Phase 2 helm, decks and swimming unchanged:
+   - small, slow and poor upwind;
+   - no guns;
+   - steered with a steering oar (its helm).
+   - The beached sloop from the first draft is gone. A sloop can be won later in the prologue by taking the Free Captains ship (§9).
+7. **Respawn moves off the ship.** On death or when stranded, the character respawns at their lean-to if they have built one, otherwise at the start beach. The Phase 2 "stranded → home ship" rule becomes "stranded → nearest of lean-to and home ship".
+
+---
+
+## 2. Architecture (new and changed classes)
+
+| Class | Type | Responsibility |
+|---|---|---|
+| `ATBIsland` | `AActor` | Island root mesh (movable, walkable), drift steps while unwatched, sink tremors (Wreckfall), anchor target. Holds `UTBIslandData`. |
+| `UTBIslandData` | `UPrimaryDataAsset` (`DA_Island_Wreckfall`, `DA_Island_Tidewright`) | `DisplayName`, `DriftFactor`, `bSinks`, `SinkStep`, `TremorInterval`, `SightRange`, chart marker info. |
+| `ATBCurrentManager` | `AActor` | World current: `GetCurrentAt(Location)` → velocity. Base direction and speed plus slow noise, from data. |
+| `UTBResourceData` | `UPrimaryDataAsset` (`DA_Res_Wood`, …) | `DisplayName`, HUD colour, and for consumables: `HungerRestore`, `ThirstRestore`, `CookedResult`. |
+| `UTBInventoryComponent` | `UActorComponent` | Resource counts; `Add`, `Remove`, `Has`, `TransferAll`. On the character and on chests. |
+| `UTBInteractableComponent` (changed) | | Hold interactions: `HoldTime` (0 = tap, as now), hold progress for the HUD, cancel on release or losing focus. Phase 2 has tap only. |
+| `UTBResourceNodeComponent` | `UTBInteractableComponent` | Gather or salvage: "Hold E Gather driftwood", gives resources, `Charges`, regrows after `RegrowTime` (0 = never; salvage crates). |
+| `UTBVitalsComponent` | `UActorComponent` on `ATBCharacter` | Health, Hunger, Thirst and Warmth (0–100), and the Wet state. Decay, damage when empty, death. `Eat`, `Drink` commands. |
+| `UTBBuildComponent` | `UActorComponent` on `ATBCharacter` | Build mode: piece pick, ghost, placement checks, cost, `PlacePiece` command. |
+| `UTBBuildableData` | `UPrimaryDataAsset` (`DA_Build_FirePit`, …, `DA_Build_Raft`) | Piece class, cost, footprint radius, placement rule (land, or waterline for the raft), `MaxSlopeDeg`, `MinHeightAboveWater`. |
+| `ATBCampPiece` | `AActor` (BP children) | A placed piece, attached to the island it stands on. Children: `BP_Camp_FirePit` (cook, warmth), `BP_Camp_LeanTo` (respawn point, rest), `BP_Camp_Chest` (inventory), `BP_Camp_RainCatcher` (water over time). |
+| `BP_Ship_Raft` + `DA_Ship_Raft` | `ATBShip` child + `UTBShipData` | The raft (§6). Greybox logs, a square sail, a steering-oar helm, an anchor stone, one grapple point, a `WaterMask`. |
+| `UTBAnchorComponent` | `UTBInteractableComponent` on ships (bow) | "E Let go anchor" / "Too deep to anchor" / "Hold E Haul in anchor". Anchor state, rode, anchor point (island-relative). |
+| `UTBCapstanComponent` | `UTBInteractableComponent` on ships that have one | "Hold E Weigh anchor", faster than hauling by hand. On `BP_Ship_Sloop` and `BP_Ship_Target` (KF09 capstan), not on the raft. |
+| `UTBChartSubsystem` | `UWorldSubsystem` | Charted islands: last seen location, time, and the player-made course line. `Sight(Island)`. |
+| `UTBChartWidget` | `UUserWidget` (`WBP_Chart`) | Parchment chart (KF14 style): islands as last seen, staleness, own ship, course line. |
+| `UTBPrologueDirector` | `UWorldSubsystem` + `UTBPrologueData` (`DA_Prologue`) | Ordered objectives with conditions; objective line; tremor schedule; end card. |
+| `ATBCharacter` (changed) | | Vitals, inventory and build components; spyglass (hold to zoom and sight); respawn point. |
+| `UTBShipMovementComponent` (changed) | | Current drift; anchored mode (swing on the rode); grounding on island shelves. |
+| `ATBShipAIController` (changed) | | `bHoldAtAnchor`: sails furled, no circling, still fires back (for the Free Captains sloop). |
+| `ATBGameMode` (changed) | | Prologue start: the character wakes on the beach, with no ship and no home ship. `L_SailTest` keeps the Phase 2 start. |
+| `UTBOnFootHUDWidget` (changed) | | Vitals gauges, Wet mark, resource counts, objective line, hold progress, build prompts, anchor line in the ship strip. |
+
+Commands (authority writes, as before):
+- resources and vitals: `Gather`, `Eat`, `Drink`, `Cook`, `Deposit`, `Withdraw`;
+- building: `PlacePiece(Buildable, Transform)` (the raft too);
+- anchors: `LetGoAnchor`, `WeighAnchor`;
+- charting: `Sight(Island)`.
+
+---
+
+## 3. The world (`L_Wreckfall`, Rod: a new level)
+
+- **Wreckfall** (`DA_Island_Wreckfall`):
+  - about 300 × 200 m, a low hill rising to about 15 m;
+  - sand beach all round, a rocky spur, and a shallows shelf 40–80 m wide;
+  - sinks in tremors (§1.2), so the low beach and the reef wreck flood over the prologue. Nothing the camp needs should go under within 60 minutes at the starting values.
+- **Colony ship wreck:** a big greybox hull stranded on the reef about 120 m offshore:
+  - broken in two, its deck tilted about 12°, walkable;
+  - salvage crates on deck, plus a few drifted ashore;
+  - reached by swimming or wading, which gets you wet (§4.1). There is no underwater salvage.
+  - Inspired by KF03 (broken mast, crates).
+- **Tidewright isle** (`DA_Island_Tidewright`):
+  - about 1.2 km away (a raft's distance), smaller, with a greybox spiral ruin and a teal tide-glass beacon (the only glow, per the art rules), visible from Wreckfall's hill;
+  - on a reach from Wreckfall in the level's wind, so the raft can make it;
+  - drifts while unwatched;
+  - it is the destination.
+- **Free Captains sloop:** `BP_Ship_Sloop` with tar-black greybox sails (KF07), at anchor off the Tidewright isle. Its AI holds at anchor and fires back (§9).
+- **Materials (Rod: allowed):** two to four free CC0 materials for the islands only, from Poly Haven or AmbientCG: sand, wet sand, rock and maybe grass.
+  - Each one is adapted toward the hand-painted look (KF11) and logged in `docs/Asset_Licenses.md` (`docs/Asset_Sourcing.md` workflow).
+  - Ships, camp pieces, the wreck and the raft stay greybox.
+- **Lighting:** fixed golden hour (KF01/KF03), as in `L_SailTest`.
+
+---
+
+## 4. Survival
+
+### 4.1 Vitals (`UTBVitalsComponent`)
+- **Hunger and Thirst** run 100 → 0.
+  - Thirst falls in about 12 minutes, hunger in about 20 (`ThirstDecay`, `HungerDecay`, per second).
+  - Sprinting and swimming multiply decay by `ExertionScale`.
+- **Warmth** runs 100 → 0. There's no day/night yet, so cold comes from the sea:
+  - **Wet:** in the water, and for `DryTime` (≈ 90 s) after leaving it. Also while standing awash: feet below the wave surface on a low deck such as the raft. The HUD shows a Wet mark.
+  - Warmth falls at `SwimChill` in the water and at `WetChill` while wet. When dry it slowly recovers at `DryWarmRecovery`.
+  - Near a fire pit (`FireWarmRadius`, ≈ 4 m), you dry `FireDryScale` times faster and warm at `FireWarmRate`. Resting in the lean-to also warms you.
+- **Health:**
+  - At 0 Hunger, Thirst or Warmth, Health drains at `StarveDamage`, `ThirstDamage` or `ColdDamage`.
+  - When all three are at least `RegenThreshold` (60), it regenerates at `HealthRegen`.
+- **Death (Rod: respawn at the lean-to, drop a satchel)** at 0 Health:
+  - a short fade, then respawn at the respawn point (§1.7) with full Health and Warmth, dry, and 50 Hunger and Thirst;
+  - the character's resources drop in a satchel where they died: a `UTBResourceNodeComponent` with `Charges` 1, floating at the surface if they died in the sea.
+  - Ships and camp are untouched.
+- **Eat and drink:** quick keys use the best food or water you carry. Cooked food restores more than raw.
+
+### 4.2 Gathering and salvage
+- **Resource nodes** are interactables (Phase 2 focus system) with a hold time (`GatherTime`, ≈ 1.5 s). The prompt shows what you'll get.
+  - Driftwood: Wood; regrows slowly on the beach.
+  - Shellfish beds: raw Food, in the shallows (you get wet).
+  - Fruit bushes: Food; on the hill.
+  - Salvage crates: mixed Wood, Rope, Cloth, Food and Water casks; once only.
+- **Totals:** a careful player should find about 1.5× what the camp and the raft need, so salvage doesn't turn into a hunt.
+
+---
+
+## 5. Building (tier-1 camp)
+
+- **Build mode** (`IA_Build`, B) opens a short list of pieces with their costs. Picking one shows a ghost at the look point, coloured green or red:
+  - Valid on an island surface no steeper than `MaxSlopeDeg`, at least `MinHeightAboveWater` above the current sea, not overlapping another piece, and within `BuildRange`.
+  - Rotate with the mouse wheel (or bumpers). Place with LMB; cancel with RMB or B.
+  - Resources are taken when placed.
+- **Placed pieces** attach to the island actor, so they ride its tremors and drift. There is no deconstruction in Phase 3.
+- **Tier-1 pieces (Rod: these four):**
+
+| Piece | Cost (draft) | Use |
+|---|---|---|
+| Fire pit | 4 Wood | "Hold E Cook" turns raw Food into cooked. Warms and dries you (§4.1). The first fire pit is the camp centre. |
+| Lean-to | 6 Wood, 2 Cloth | Respawn point. "E Rest" sets it as yours and warms you while you stay. |
+| Chest | 4 Wood, 1 Rope | Inventory. "E Stow all" / "E Take all". |
+| Rain catcher | 3 Wood, 2 Cloth | Makes 1 Water every `RainCatchInterval` (≈ 60 s), up to a cap. "E Take water". |
+
+- **Tier 1** is reached when a fire pit, lean-to, chest and rain catcher stand within `CampRadius` (≈ 20 m) of each other. The HUD says "Camp established". Tiers above 1 are later phases.
+
+---
+
+## 6. The raft
+
+- **Building it:** "Raft" is in the build list (draft cost: 12 Wood, 4 Rope, 3 Cloth). Its ghost places at the waterline, not on land:
+  - its footprint must sit on water between `RaftMinDepth` (≈ 0.8 m) and `RaftMaxDepth` (≈ 3 m) deep;
+  - it must be within `RaftShoreDistance` (≈ 10 m) of the island.
+  - Placing it spawns `BP_Ship_Raft` afloat **with its anchor already let go**, so it doesn't drift off before you board. Hauling the anchor in is the first anchoring lesson.
+- **The raft as a ship (`DA_Ship_Raft`):**
+  - About 5 × 3 m of lashed logs, deck about 0.5 m above the water. Waves wash over it, so you get wet aboard in a swell (§4.1). That's intended; it makes the fire matter.
+  - One square sail, two levels (half, full). The Phase 1 sail model with raft data: top speed about 4 m/s downwind, poor upwind (`Efficiency(WindAngle)` curve).
+  - A steering oar at the stern is its helm (`UTBHelmComponent`, Phase 2). At the helm you get the Phase 1 HUD without the reload row.
+  - No broadsides. Low hull HP: two or three hits from the sloop sink it.
+  - One grapple point, so it can board the Free Captains sloop (§9).
+  - A `WaterMask` so the sea isn't drawn through the logs.
+- **Taking the steering oar** makes the raft the home ship (Phase 2 rule).
+- **Grounding:** a ship whose sweep is blocked by an island shelf stops there. The raft's shallow draft lets it run right up to the beach; the sloop grounds further out. Sail away from the slope to get off; `tb.Refloat` is a debug fallback.
+
+---
+
+## 7. Anchoring
+
+- **Letting go** at the bow anchor point (`UTBAnchorComponent`):
+  - Needs ship speed below `AnchorMaxSpeed` (≈ 2 m/s).
+  - Traces down from the bow; it needs an island shelf within `AnchorMaxDepth` (≈ 15 m). Otherwise: "Too deep to anchor".
+  - The anchor point is stored relative to the island it hit.
+- **Anchored:**
+  - The ship's movement keeps its pivot within `RodeLength` (≈ 25 m; less on the raft) of the anchor point. Past it, speed along the rode is removed.
+  - The ship yaws slowly to lie bow-to-current (`AnchorSwingSpeed`).
+  - Sails set while anchored do nothing but strain: the HUD warns "Anchored". No dragging in Phase 3.
+- **Weighing:**
+  - On the raft, haul it in by hand at the bow: "Hold E Haul in anchor" for `WeighTime`.
+  - On the sloop, weigh it at the capstan: "Hold E Weigh anchor", at `CapstanWeighScale` of that time.
+  - Releasing early keeps the progress. From the helm, key T weighs it at `HelmWeighScale` (slower).
+- **Unmanned ships:** a ship left with furled sails and no anchor drifts on the current. That is the reason to anchor before going ashore.
+- **HUD:** "Anchored off Wreckfall" / "Weighing anchor n%" in the on-foot strip and on the helm HUD.
+
+---
+
+## 8. Charting
+
+- **Sighting:** an island gets charted when you see it:
+  - unaided within its `SightRange` (≈ 800 m, a view-cone check, no line-of-sight trace);
+  - through the spyglass within `SpyglassRange` (≈ 3 km). On foot, hold RMB: FOV zooms to `SpyglassFOV`, and holding it on an island for `SightTime` (≈ 1 s) charts it.
+  - Sighting again updates the marker.
+- **Chart** (`IA_Chart`, M, on foot and at the helm): a parchment map (KF14 style) showing:
+  - each charted island at its *last seen* position, with the time since;
+  - markers fade to a dashed outline after `StaleTime` (≈ 10 min), because islands drift while unwatched;
+  - your ship and yourself, exactly (no dead reckoning in Phase 3);
+  - a north arrow and the current arrow;
+  - a course line: click two points to draw a bearing. The helm HUD compass shows that bearing as a tick.
+- **Why it matters:** the Tidewright isle drifts while you're far away (§1.2). The prologue shows its first position from the Wreckfall hill. By the time your raft is ready, it has moved. The stale marker plus the current arrow tell you where to search, and the spyglass finds it.
+
+---
+
+## 9. Prologue flow (`DA_Prologue`)
+
+The objective line shows one step at a time. Each step completes on a condition the director checks.
+
+1. **Wake** on the beach (fade in), with nothing. "Find fresh water" → drink once.
+2. "Gather driftwood" → hold 4 Wood.
+3. "Build a fire pit" → fire pit placed. The camp starts.
+4. "Salvage the wreck on the reef" → open 3 salvage crates. Swimming out gets you wet and cold.
+5. "Warm up by the fire" → dry, and Warmth ≥ 80.
+6. "Make your camp" → tier 1 reached.
+7. "Climb the hill and look out to sea" → sight the Tidewright isle (the spyglass hint appears here).
+8. "Build a raft" → raft placed.
+9. "Haul in the anchor and take the steering oar" → raft is the home ship and under way.
+10. "Anchor off Wreckfall and fetch your stores" → anchor holds, then the character carries at least X Food and Y Water while aboard.
+11. "Sail for the teal light" → within 300 m of the Tidewright isle.
+12. "Anchor off the Tidewright isle" → your home ship is anchored there. **End card:** "End of prologue", with the time played and the ship you arrived in.
+
+- Tremors run on a schedule from step 4 on, with a line on the first one ("The island is sinking").
+- **Optional: the Free Captains sloop (Rod: add it).**
+  - It lies at anchor off the Tidewright isle with `bHoldAtAnchor` and `bFireBack` on. Its broadsides bear only as it swings, so you can slip past on the far side or work in under its bow or stern.
+  - **Take it:** come alongside with the raft, throw grapples (anchored, so the relative speed is low), cross, and take its helm (Phase 2). It strikes when grappled, as every Phase 2 AI does.
+  - It is already anchored, so taking it completes step 12. The end card says "arrived in a Free Captains sloop". It isn't on the objective line; the player finds it.
+  - If it sinks the raft, you swim (cold) or respawn at the lean-to on Wreckfall and build another raft.
+
+---
+
+## 10. Tuning data
+
+New `UTBIslandData`: `DisplayName, DriftFactor, DriftStepInterval, DriftFreezeRadius, bSinks, SinkStep, TremorInterval, TremorShakeScale, SightRange`.
+
+New `UTBResourceData`: `DisplayName, HudColor, HungerRestore, ThirstRestore, CookedResult`.
+
+New `UTBBuildableData`: `PieceClass, Cost (resource → count), Placement (Land / Waterline), FootprintRadius, MaxSlopeDeg, MinHeightAboveWater, RaftMinDepth, RaftMaxDepth, RaftShoreDistance`.
+
+`UTBCharacterData` gains:
+- `MaxHealth, HungerDecay, ThirstDecay, ExertionScale, StarveDamage, ThirstDamage, RegenThreshold, HealthRegen, RespawnHunger, RespawnThirst`;
+- warmth: `DryTime, SwimChill, WetChill, DryWarmRecovery, FireWarmRate, FireDryScale, RestWarmRate, ColdDamage`;
+- `GatherTime, BuildRange, SpyglassFOV, SpyglassRange, SightTime`.
+
+`UTBShipData` gains:
+`CurrentScale, AnchorMaxSpeed, AnchorMaxDepth, RodeLength, AnchorSwingSpeed, WeighTime, CapstanWeighScale, HelmWeighScale`.
+
+`ATBCurrentManager`: `BaseDirectionDeg, BaseSpeed, NoiseScale, NoisePeriod`.
+
+`ATBCampPiece` children: `CampRadius` and `FireWarmRadius` (fire pit), `RainCatchInterval`, `RainCatchCap`.
+
+`ATBShipAIController`: `bHoldAtAnchor`.
+
+`UTBPrologueData`: the objective list (text and condition), tremor schedule, start beach transform tag, end card text.
+
+Same rule as before: every tuning number is a UPROPERTY or lives in a data asset.
+
+---
+
+## 11. Input
+
+`IMC_OnFoot` gains:
+
+| Action | Keyboard/Mouse | Gamepad |
+|---|---|---|
+| `IA_Build` | B | D-pad up |
+| `IA_BuildRotate` | Mouse wheel | Bumpers |
+| `IA_Place` / `IA_Cancel` (build mode only) | LMB / RMB | RT / B (Circle) |
+| `IA_Spyglass` (hold) | RMB (outside build mode) | LT |
+| `IA_Eat` | 1 | D-pad left |
+| `IA_Drink` | 2 | D-pad right |
+| `IA_Chart` | M | View / Touchpad |
+
+Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) with a hold trigger; tap and hold are told apart by the interactable's `HoldTime`.
+
+`IMC_Ship` gains `IA_Chart` (M) and `IA_WeighAnchor` (T / D-pad down).
+
+## 12. HUD
+
+- **On foot (`WBP_OnFootHUD`):**
+  - Health, Hunger, Thirst and Warmth as period gauges, not modern bars (KF14 rule), plus a Wet mark;
+  - resource counts in a compact row;
+  - the objective line, top left;
+  - hold progress for hold interactions;
+  - build mode: piece list, cost, and a green/red ghost;
+  - ship strip: adds the anchor line.
+- **At the helm:**
+  - the Phase 1 HUD plus the anchor line (the raft has no reload row);
+  - a course tick on the compass;
+  - vitals as a small inset (you can starve, or freeze, at the helm).
+- **Chart:** full-screen `WBP_Chart` over the game; the game keeps running.
+- **Tremor:** a camera shake and a rumble, with no HUD element.
+
+---
+
+## 13. Task list (do in order; one commit per task)
+
+- [ ] T1 `L_Wreckfall`:
+  - Wreckfall and the Tidewright isle as `ATBIsland`, the reef wreck placed.
+  - `ATBCurrentManager` and ship current drift.
+  - The island as a movement base: walk it, aboard tracking ignores islands, ships ground on the shelf.
+  - Perf check of a stepped island (§1.2).
+  - Island materials: source, adapt and log 2–4 CC0 sand and rock materials.
+  - Console: `tb.SinkStep`, `tb.DriftStep`.
+- [ ] T2 Resources:
+  - hold interactions in `UTBInteractableComponent`, with HUD progress;
+  - `UTBResourceData` DAs, `UTBInventoryComponent`, `UTBResourceNodeComponent` (hold to gather, charges, regrow);
+  - nodes and crates placed, resource row in the HUD.
+  - Console: `tb.Give <res> <n>`.
+- [ ] T3 Vitals:
+  - `UTBVitalsComponent` (hunger, thirst, warmth, wet), eat and drink;
+  - death, satchel, respawn at the start beach;
+  - stranded rule changed (§1.7);
+  - HUD gauges and the Wet mark.
+  - Console: `tb.Vitals <hunger> <thirst> <warmth>`.
+- [ ] T4 Building:
+  - build mode, ghost, placement checks, costs;
+  - fire pit (cook, warmth, drying), lean-to (respawn, rest), chest, rain catcher;
+  - pieces attached to the island; tier-1 check.
+- [ ] **CHECKPOINT 1: Rod survives on Wreckfall.** Gather, swim to the wreck and salvage it, warm up, eat and drink, build the camp, die once and respawn at the lean-to. It must feel like survival, not a checklist. Tune tremor size and rate here.
+- [ ] T5 Raft:
+  - `BP_Ship_Raft` + `DA_Ship_Raft`: logs, square sail, steering-oar helm, grapple point, `WaterMask`, no broadsides (check that the ship and its HUD work without guns);
+  - the raft buildable with waterline placement; spawned afloat, anchored;
+  - wet from wash on the low deck.
+  - Console: `tb.Refloat`.
+- [ ] T6 Anchoring:
+  - anchor (let go, haul in by hand) and capstan (on the sloop and target) interactables;
+  - depth check, island-relative anchor point, rode constraint, swing;
+  - helm weigh key, HUD lines;
+  - unmanned drift tested.
+- [ ] **CHECKPOINT 2: Rod builds the raft, sails round Wreckfall, anchors, goes ashore and comes back.** The raft must still be there.
+- [ ] T7 Charting: sighting, spyglass, `UTBChartSubsystem`, `WBP_Chart`, stale markers, course line and compass tick, island drift while unwatched.
+- [ ] T8 Prologue:
+  - `UTBPrologueDirector` + `DA_Prologue`, objective line, wake-up start, tremor schedule, end card;
+  - the Free Captains sloop at anchor (`bHoldAtAnchor`, fire back), taking it from the raft.
+  - Console: `tb.Objective <n>` (skip to a step).
+- [ ] T9 Edge cases:
+  - an anchored ship when its island steps; a tremor under a building ghost;
+  - death at sea, and the satchel in the water;
+  - building near the waterline after a tremor; grounding at speed;
+  - the chart while at the helm;
+  - the Free Captains sloop firing while you are on foot on the raft;
+  - remaining magic numbers into data.
+- [ ] **GATE: stop. Rod and a friend each play the prologue start to end.**
+
+---
+
+## 14. Risks
+
+| Risk | Check | Fallback |
+|---|---|---|
+| A large movable island mesh is costly (collision rebuild, shadow and lighting caches) | T1: `stat unit`, VSM cache view, while still and while stepping | Steps are rare already. Split the island into a static core and a movable skin, or fake the sink by raising the local sea instead of lowering the island |
+| Based movement on a big island behaves differently than on a ship (step-ups, slopes, a tremor teleport) | T1, T9 | The island is a mesh like a deck. If a tremor step shakes characters off, apply it in two or three sub-steps |
+| The raft's low deck: the hull water mask and wave wash look wrong, or the character keeps sliding off | T5 | Raise the deck to about 0.7 m; tune the mask's `TopZ`; add low log rails |
+| The ship and its HUD assume broadsides exist | T5 | Give the raft a broadside component with zero guns, and hide empty HUD rows |
+| Kinematic ship vs shelf: grounding feels like hitting a wall | T5 | Soft grounding: speed drained by depth under the keel before the hard stop |
+| The anchor constraint fights the ship's integrator (jitter at the end of the rode) | T6 | Apply it as a velocity clamp before the move, not a position snap after |
+| Survival decay (now three vitals) is tedious in a 30-minute slice | CP1 | Tune decay down; it is data |
+| The Free Captains sloop sinks the raft too easily, or never threatens it | T8, gate | Its `FireRange`, fire arc and the raft's HP are data |
+| The player gets lost finding the drifted isle | Gate | Make the beacon visible further, or shorten `DriftStepInterval` so the stale marker sits closer |
+| Phase 4 networking: inventory, vitals, building and the anchor must replicate | Note only | Every change is a command on the authority, the same rule as before |
+| Scope creep (crafting tree, tools, more camp tiers, ruin interior) | — | `docs/Phase3_Ideas.md` |
+
+---
+
+## 15. Decisions (Rod, 2026-12-04)
+
+1. **Survival:** Hunger and Thirst feed Health, plus **Warmth**. With no day/night yet, cold comes from being wet; the fire and lean-to warm you (§4.1).
+2. **Start:** washed up on the beach with nothing.
+3. **Tier-1 camp:** fire pit, lean-to, chest, rain catcher. The resource is **Cloth**, not Canvas.
+4. **Way off the island:** **build a raft** (§6). The beached sloop from the first draft is dropped. A sloop can be won from the Free Captains (decision 7).
+5. **Drift:** islands drift only while unwatched.
+6. **Sinking:** tremors. Size and rate are tuned in playtests ("test and adjust as we go"), starting at 25 cm every 4 minutes.
+7. **Combat:** one optional Free Captains sloop, at anchor off the Tidewright isle (§9).
+8. **Death:** respawn at the lean-to and drop a satchel of your resources. No save game in Phase 3.
+9. **Ending:** reach the second island and anchor off it. The ruin interior comes later.
+10. **Art:** a few free (CC0) sand and rock materials are allowed on the islands. Everything else stays greybox.
+11. **Map:** a new `L_Wreckfall` level. `L_SailTest` stays the test map.
+12. **Names:** "colony fleet", "Tidewright isle" and the Free Captains are fine.
+
+**Follow-ups from the decisions:**
+- **Repairing on foot** was going to refloat the beached sloop. With the raft it has no use in Phase 3, so it stays in `docs/Phase2_Ideas.md`.
+- **Free Captains sloop at anchor, not sailing:** the Phase 2 grapple rule (low relative speed) means a raft could never grapple a sloop under sail. At anchor it can, and it shows off anchoring. If Rod wants it sailing, it needs a way to be slowed (crippled sails) first, which is the "making a grapple earn it" idea.
