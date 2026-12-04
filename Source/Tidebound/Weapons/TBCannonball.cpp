@@ -54,6 +54,8 @@ void ATBCannonball::InitShot(const FVector& LaunchVelocity, float InDamage, AAct
 	ProjectileMovement->Velocity = LaunchVelocity;
 	Damage = InDamage;
 	FiringShip = InFiringShip;
+	LaunchLocation = GetActorLocation();
+	LaunchPitchDeg = LaunchVelocity.Rotation().Pitch;
 	if (InFiringShip)
 	{
 		Collision->IgnoreActorWhenMoving(InFiringShip, true);
@@ -117,9 +119,10 @@ void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
 	{
 		const FColor Color = Result == ETBShotResult::HitActor ? FColor::Red : (Result == ETBShotResult::HitWater ? FColor::Blue : FColor::White);
 		DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 60.f, 12, Color, false, 5.f, 0, 3.f);
-		UE_LOG(LogTidebound, Log, TEXT("Shot ended: %s at %s (%s), %.0f m from the firing ship"),
+		UE_LOG(LogTidebound, Log, TEXT("Shot ended: %s at %s (%s), %.0f m from the muzzle (launched at %s, pitch %.1f deg), %.1f s"),
 			*UEnum::GetValueAsString(Result), *Hit.ImpactPoint.ToCompactString(), *GetNameSafe(Hit.GetActor()),
-			FiringShip.IsValid() ? FVector::Dist2D(FiringShip->GetActorLocation(), Hit.ImpactPoint) / 100.f : 0.f);
+			FVector::Dist2D(LaunchLocation, Hit.ImpactPoint) / 100.f, *LaunchLocation.ToCompactString(), LaunchPitchDeg,
+			GetGameTimeSinceCreation());
 	}
 #endif
 

@@ -79,5 +79,7 @@ private:
 	TWeakObjectPtr<AActor> FiringShip;
 	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
 	float Damage = 0.f;
+	FVector LaunchLocation = FVector::ZeroVector; // debug log only
+	float LaunchPitchDeg = 0.f;               // debug log only
 	bool bFinished = false;
 };
