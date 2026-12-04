@@ -195,7 +195,7 @@ New `IMC_OnFoot` (active while possessing the character):
 - [x] T4 Interaction system: `UTBInteractableComponent`, focus trace, prompt in `WBP_OnFootHUD`, `tb.ShowInteract`.
 - [x] T5 Helm: take and leave (possession swap, view blend, input context swap); unmanned-ship behaviour; game mode spawns the player on deck at the helm; AI yields to a player at its helm.
 - [x] T6 Overboard: water entry, custom swim mode, splash, boarding nets, stranded respawn. A helmsman is put on foot when the ship starts sinking.
-- [ ] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
+- [x] **CHECKPOINT 2: full own-ship loop.** Sail and fight from the helm, leave it under way, walk the deck, fall overboard, swim back and climb aboard.
 - [ ] T7 Grappling: throw conditions, lines, pull-in, `UTBShipLashComponent` follower mode, cut free (manual, sinking, stretch). AI strikes when grappled.
 - [ ] T8 Crossing between lashed decks; decide on the plank.
 - [ ] T9 Taking a ship: take the enemy helm, remove its AI, sail it away, home-ship switch. `tb.Grapple` debug (instantly lash to the nearest ship).
