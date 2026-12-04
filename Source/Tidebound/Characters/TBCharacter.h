@@ -15,6 +15,7 @@ class UTBCharacterMovementComponent;
 class ATBShip;
 class UTBInteractableComponent;
 class UTBInventoryComponent;
+class UTBVitalsComponent;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -92,6 +93,30 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character|Interaction")
 	float GetHoldProgress() const;
 
+	// ---- Survival (Phase 3 spec 4.1) ----
+
+	UFUNCTION(BlueprintPure, Category = "Character")
+	UTBVitalsComponent* GetVitals() const { return Vitals; }
+
+	/** Command: eat the best food carried. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
+	bool Eat();
+
+	/** Command: drink the best drink carried. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
+	bool Drink();
+
+	UFUNCTION(BlueprintPure, Category = "Character|Survival")
+	bool IsDead() const;
+
+	/** Authority: where you respawn on land (T4: the lean-to). Null = the start beach. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
+	void SetRespawnPoint(AActor* Point) { RespawnPoint = Point; }
+
+	/** Authority: respawn now (on land if there is a respawn point or start beach, otherwise aboard the home ship). */
+	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
+	void Respawn();
+
 	/** Resources carried (Phase 3 spec 1.5). */
 	UFUNCTION(BlueprintPure, Category = "Character")
 	UTBInventoryComponent* GetInventory() const { return Inventory; }
@@ -145,6 +170,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
 	TObjectPtr<UTBInventoryComponent> Inventory;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UTBVitalsComponent> Vitals;
+
 	/** Played where the character falls into the sea (BP_TBCharacter: NS_Splash, S_Splash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")
 	TObjectPtr<UNiagaraSystem> SplashSystem;
@@ -172,6 +200,24 @@ private:
 
 	/** Pick the interactable nearest the view ray within reach and in plain sight (tb.ShowInteract draws it). */
 	void UpdateInteractFocus();
+
+	UFUNCTION()
+	void HandleDied(UTBVitalsComponent* DeadVitals);
+
+	/** Authority: leave everything carried in a satchel where the character died (floating if at sea). */
+	void DropSatchel();
+
+	/** The land respawn spot (respawn point, else the start beach). False if there is none in this level. */
+	bool FindLandRespawn(FVector& OutLocation, float& OutYaw) const;
+
+	/** Authority: stand at Location (a land respawn or stranded wake-up). */
+	void PlaceOnLand(const FVector& Location, float Yaw);
+
+	/** True if an island is within Distance (2D) of the character (the stranded clock waits). */
+	bool IsNearIsland(float Distance) const;
+
+	TWeakObjectPtr<AActor> RespawnPoint;
+	FTimerHandle RespawnTimer;
 
 	/** Advance a held interaction; cancel it if the focus moved off it or it can't be used. */
 	void UpdateHold(float DeltaSeconds);

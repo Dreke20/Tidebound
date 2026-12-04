@@ -85,3 +85,21 @@ int32 UTBInventoryComponent::TransferAll(UTBInventoryComponent* To)
 	OnInventoryChanged.Broadcast(this);
 	return Moved;
 }
+
+TArray<FTBResourceAmount> UTBInventoryComponent::TakeAll()
+{
+	TArray<FTBResourceAmount> Taken;
+	if (!CanWrite() || Counts.Num() == 0)
+	{
+		return Taken;
+	}
+	for (const TPair<TObjectPtr<UTBResourceData>, int32>& Pair : Counts)
+	{
+		FTBResourceAmount& Amount = Taken.AddDefaulted_GetRef();
+		Amount.Resource = Pair.Key;
+		Amount.Count = Pair.Value;
+	}
+	Counts.Reset();
+	OnInventoryChanged.Broadcast(this);
+	return Taken;
+}

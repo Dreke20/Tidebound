@@ -11,6 +11,13 @@
 #include "Interaction/TBHelmComponent.h"
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
+#include "Resources/TBResourceNode.h"
+#include "Resources/TBResourceNodeComponent.h"
+#include "Survival/TBVitalsComponent.h"
+#include "World/TBIsland.h"
+#include "World/TBWaterQuery.h"
+#include "Camera/PlayerCameraManager.h"
+#include "TimerManager.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -67,6 +74,36 @@ namespace TBCharacterCommands
 		UE_LOG(LogTidebound, Warning, TEXT("tb.Give: no resource '%s' in the character data's Resources list."), *Args[0]);
 	}
 
+	/** tb.Vitals <hunger> <thirst> <warmth> [health]: set the first player's vitals (negative = leave as is). */
+	void VitalsCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		ATBCharacter* Character = PC ? Cast<ATBCharacter>(PC->GetPawn()) : nullptr;
+		if (!Character)
+		{
+			// At the helm the ship is possessed: find the player's character anyway.
+			for (TActorIterator<ATBCharacter> It(World); It && !Character; ++It)
+			{
+				Character = *It;
+			}
+		}
+		UTBVitalsComponent* Vitals = Character ? Character->GetVitals() : nullptr;
+		if (!Vitals)
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("tb.Vitals: no character."));
+			return;
+		}
+		auto Arg = [&Args](int32 i) { return Args.IsValidIndex(i) ? FCString::Atof(*Args[i]) : -1.f; };
+		Vitals->SetVitals(Arg(0), Arg(1), Arg(2), Arg(3));
+		UE_LOG(LogTidebound, Log, TEXT("tb.Vitals: health %.0f hunger %.0f thirst %.0f warmth %.0f"), Vitals->GetHealth(), Vitals->GetHunger(), Vitals->GetThirst(), Vitals->GetWarmth());
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs CmdVitals(
+		TEXT("tb.Vitals"),
+		TEXT("Test: tb.Vitals <hunger> <thirst> <warmth> [health]. Sets the player's vitals; a negative value leaves one as it is."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&VitalsCommand),
+		ECVF_Cheat);
+
 	FAutoConsoleCommandWithWorldAndArgs CmdGive(
 		TEXT("tb.Give"),
 		TEXT("Test: tb.Give <resource> [count]. Adds resources to the player (negative count removes). Names: Wood, Rope, Cloth, FoodRaw, FoodCooked, Water."),
@@ -108,6 +145,7 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	Inventory = CreateDefaultSubobject<UTBInventoryComponent>(TEXT("Inventory"));
+	Vitals = CreateDefaultSubobject<UTBVitalsComponent>(TEXT("Vitals"));
 }
 
 UTBCharacterMovementComponent* ATBCharacter::GetTBMovement() const
@@ -131,6 +169,8 @@ void ATBCharacter::BeginPlay()
 	CameraArm->SetRelativeLocation(FVector(0.f, 0.f, CharacterData->EyeHeight));
 	CameraArm->SocketOffset = FVector::ZeroVector;
 	Camera->SetFieldOfView(CharacterData->FieldOfView);
+
+	Vitals->OnDied.AddDynamic(this, &ATBCharacter::HandleDied);
 
 	bThirdPerson = CharacterData->bStartInThirdPerson;
 	ViewAlpha = bThirdPerson ? 1.f : 0.f;
@@ -271,12 +311,12 @@ void ATBCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 P
 void ATBCharacter::UpdateStranded(float DeltaSeconds)
 {
 	const UTBCharacterMovementComponent* Move = GetTBMovement();
-	if (!Move || !Move->IsOverboard() || !CharacterData)
+	if (!Move || !Move->IsOverboard() || !CharacterData || IsDead())
 	{
 		StrandedTime = 0.f;
 		return;
 	}
-	// Any afloat ship within reach resets the clock.
+	// Any afloat ship or any island within reach resets the clock (Phase 3: swimming out to the wreck is fine).
 	const float MaxDistSq = FMath::Square(CharacterData->StrandedDistance);
 	for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
 	{
@@ -286,35 +326,231 @@ void ATBCharacter::UpdateStranded(float DeltaSeconds)
 			return;
 		}
 	}
+	if (IsNearIsland(CharacterData->StrandedDistance))
+	{
+		StrandedTime = 0.f;
+		return;
+	}
 	StrandedTime += DeltaSeconds;
+	if (StrandedTime < CharacterData->StrandedTime)
+	{
+		return;
+	}
+
+	// Phase 3 spec 1.7: wake up at the nearer of your land respawn (lean-to, else the start beach) and your home ship.
 	ATBShip* Ship = HomeShip.Get();
 	if (Ship && !Ship->IsAfloat())
 	{
-		return; // the home ship is sinking or waiting to respawn: keep treading water until it is back
+		Ship = nullptr; // sinking or waiting to respawn
 	}
-	if (StrandedTime >= CharacterData->StrandedTime)
+	FVector Land;
+	float LandYaw = 0.f;
+	const bool bHasLand = FindLandRespawn(Land, LandYaw);
+	if (!Ship && !bHasLand)
 	{
-		StrandedTime = 0.f;
-		if (!Ship)
+		if (HomeShip.IsValid())
 		{
-			// Never held a helm: the nearest afloat ship will do.
-			double Best = TNumericLimits<double>::Max();
-			for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+			return; // keep treading water until the home ship is back
+		}
+		// Never held a helm and no land: the nearest afloat ship will do.
+		double Best = TNumericLimits<double>::Max();
+		for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+		{
+			const double D = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+			if (It->IsAfloat() && D < Best)
 			{
-				const double D = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-				if (It->IsAfloat() && D < Best)
-				{
-					Best = D;
-					Ship = *It;
-				}
+				Best = D;
+				Ship = *It;
 			}
 		}
-		if (Ship)
+	}
+	StrandedTime = 0.f;
+	const bool bShipNearer = Ship && (!bHasLand || FVector::DistSquared(Ship->GetActorLocation(), GetActorLocation()) < FVector::DistSquared(Land, GetActorLocation()));
+	UE_LOG(LogTidebound, Log, TEXT("%s: stranded"), *GetName());
+	if (bShipNearer)
+	{
+		RespawnAboard(Ship);
+	}
+	else if (bHasLand)
+	{
+		PlaceOnLand(Land, LandYaw);
+	}
+}
+
+bool ATBCharacter::IsNearIsland(float Distance) const
+{
+	const FVector2D Here(GetActorLocation());
+	for (TActorIterator<ATBIsland> It(GetWorld()); It; ++It)
+	{
+		FVector Origin, Extent;
+		It->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
+		const FBox2D Box(FVector2D(Origin - Extent), FVector2D(Origin + Extent));
+		if (Box.ComputeSquaredDistanceToPoint(Here) < FMath::Square(Distance))
 		{
-			UE_LOG(LogTidebound, Log, TEXT("%s: stranded"), *GetName());
-			RespawnAboard(Ship);
+			return true;
 		}
 	}
+	return false;
+}
+
+bool ATBCharacter::FindLandRespawn(FVector& OutLocation, float& OutYaw) const
+{
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const AActor* Point = RespawnPoint.Get();
+	if (!Point && CharacterData && !CharacterData->StartBeachTag.IsNone())
+	{
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->ActorHasTag(CharacterData->StartBeachTag))
+			{
+				Point = *It;
+				break;
+			}
+		}
+	}
+	if (!Point)
+	{
+		return false;
+	}
+	// On top of it (the beach log; T4's lean-to gives its own spot).
+	FVector Origin, Extent;
+	Point->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
+	OutLocation = Origin + FVector(0.f, 0.f, Extent.Z + HalfHeight + 5.f);
+	OutYaw = Point->GetActorRotation().Yaw;
+	return true;
+}
+
+void ATBCharacter::PlaceOnLand(const FVector& Location, float Yaw)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	SetCurrentShip(nullptr);
+	GetCharacterMovement()->StopMovementImmediately();
+	SetActorLocationAndRotation(Location, FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(0.f, Yaw, 0.f));
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s: wakes ashore at %s"), *GetName(), *Location.ToCompactString());
+}
+
+bool ATBCharacter::Eat()
+{
+	return HasAuthority() && Vitals && Vitals->Eat();
+}
+
+bool ATBCharacter::Drink()
+{
+	return HasAuthority() && Vitals && Vitals->Drink();
+}
+
+bool ATBCharacter::IsDead() const
+{
+	return Vitals && Vitals->IsDead();
+}
+
+void ATBCharacter::HandleDied(UTBVitalsComponent* DeadVitals)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	if (ATBShip* Ship = HelmShip.Get())
+	{
+		if (UTBHelmComponent* Helm = Ship->GetHelm())
+		{
+			Helm->LeaveHelm(/*bBlendView*/ false); // the player is possessing the ship: give them the character back
+		}
+	}
+	HoldTarget.Reset();
+	DropSatchel();
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+
+	const float Fade = CharacterData ? CharacterData->DeathFadeTime : 1.f;
+	if (const APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->PlayerCameraManager)
+	{
+		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, Fade, FLinearColor::Black, /*bShouldFadeAudio*/ false, /*bHoldWhenFinished*/ true);
+	}
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &ATBCharacter::Respawn, FMath::Max(Fade, CharacterData ? CharacterData->RespawnDelay : 2.5f), false);
+}
+
+void ATBCharacter::DropSatchel()
+{
+	if (!Inventory || Inventory->IsEmpty() || !CharacterData || !CharacterData->SatchelClass)
+	{
+		return;
+	}
+	const UTBCharacterMovementComponent* Move = GetTBMovement();
+	const bool bAtSea = Move && Move->IsOverboard();
+	FVector Where = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	if (bAtSea && Move)
+	{
+		Where.Z = Move->SampleWaterHeight(Where);
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ATBResourceNode* Satchel = GetWorld()->SpawnActor<ATBResourceNode>(CharacterData->SatchelClass, FTransform(FRotator(0.f, GetActorRotation().Yaw, 0.f), Where), Params);
+	if (!Satchel || !Satchel->GetNode())
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("%s: SatchelClass must be an ATBResourceNode; nothing dropped."), *GetName());
+		if (Satchel)
+		{
+			Satchel->Destroy();
+		}
+		return;
+	}
+	Satchel->GetNode()->SetYield(Inventory->TakeAll());
+	if (bAtSea)
+	{
+		Satchel->StartFloating();
+	}
+	else if (UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetCharacterMovement()->GetMovementBaseObject()))
+	{
+		// Lies on the island or deck you died on, and rides it.
+		Satchel->AttachToComponent(Base, FAttachmentTransformRules::KeepWorldTransform);
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s dropped a satchel at %s%s"), *GetName(), *Where.ToCompactString(), bAtSea ? TEXT(" (floating)") : TEXT(""));
+}
+
+void ATBCharacter::Respawn()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(RespawnTimer);
+	FVector Land;
+	float Yaw = 0.f;
+	bool bPlaced = false;
+	if (FindLandRespawn(Land, Yaw))
+	{
+		PlaceOnLand(Land, Yaw);
+		bPlaced = true;
+	}
+	else
+	{
+		ATBShip* Ship = HomeShip.Get();
+		for (TActorIterator<ATBShip> It(GetWorld()); !Ship && It; ++It)
+		{
+			Ship = It->IsAfloat() ? *It : nullptr;
+		}
+		bPlaced = Ship && RespawnAboard(Ship);
+	}
+	if (!bPlaced)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling); // nowhere to go: get up where you fell
+	}
+	Vitals->ResetForRespawn();
+	const float Fade = CharacterData ? CharacterData->DeathFadeTime : 1.f;
+	if (const APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->PlayerCameraManager)
+	{
+		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, Fade, FLinearColor::Black);
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s respawned"), *GetName());
 }
 
 bool ATBCharacter::RespawnAboard(ATBShip* Ship)
@@ -456,7 +692,7 @@ void ATBCharacter::UpdateInteractFocus()
 bool ATBCharacter::TryInteract()
 {
 	UTBInteractableComponent* Focus = InteractFocus.Get();
-	const bool bDone = HasAuthority() && Focus && Focus->CanInteract(this) && Focus->Interact(this);
+	const bool bDone = HasAuthority() && !IsDead() && Focus && Focus->CanInteract(this) && Focus->Interact(this);
 	UE_LOG(LogTidebound, Log, TEXT("%s interact: %s -> %s"), *GetName(),
 		Focus ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Focus->GetOwner()), *Focus->GetName()) : TEXT("nothing"), bDone ? TEXT("done") : TEXT("refused"));
 	return bDone;
@@ -465,7 +701,7 @@ bool ATBCharacter::TryInteract()
 void ATBCharacter::BeginInteract()
 {
 	UTBInteractableComponent* Focus = InteractFocus.Get();
-	if (!Focus)
+	if (!Focus || IsDead())
 	{
 		return;
 	}

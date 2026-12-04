@@ -33,6 +33,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	int32 TransferAll(UTBInventoryComponent* To);
 
+	/** Command (authority): empty it, returning what was in it (the death satchel). */
+	TArray<FTBResourceAmount> TakeAll();
+
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	bool Has(const UTBResourceData* Resource, int32 Count = 1) const { return GetCount(Resource) >= Count; }
 

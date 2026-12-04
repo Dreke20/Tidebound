@@ -88,7 +88,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Centimeters"))
 	float StrandedDistance = 6000.f;
 
-	/** ... for this long, and you wake up on your home ship's deck (safety net until survival). */
+	/** ... for this long (and no island near either), and you wake up at the nearer of your land respawn and your home ship (Phase 3 spec 1.7). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (ClampMin = "0", Units = "Seconds"))
 	float StrandedTime = 20.f;
 
@@ -97,6 +97,94 @@ public:
 	/** How far from the eyes the character can use things (helm, nets, grapples). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Centimeters"))
 	float InteractRange = 250.f;
+
+	// ---------- Survival (Phase 3 spec 4.1) ----------
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "1"))
+	float MaxHealth = 100.f;
+
+	/** Hunger lost per second (100 -> 0 in about 20 minutes). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float HungerDecay = 0.0833f;
+
+	/** Thirst lost per second (100 -> 0 in about 12 minutes). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float ThirstDecay = 0.139f;
+
+	/** Hunger and thirst decay multiplier while sprinting or swimming. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "1"))
+	float ExertionScale = 1.5f;
+
+	/** Health lost per second at 0 Hunger. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float StarveDamage = 0.5f;
+
+	/** Health lost per second at 0 Thirst. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float ThirstDamage = 0.7f;
+
+	/** Health lost per second at 0 Warmth. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float ColdDamage = 0.8f;
+
+	/** Health regenerates while Hunger, Thirst and Warmth are all at least this. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0", ClampMax = "100"))
+	float RegenThreshold = 60.f;
+
+	/** Health regained per second above RegenThreshold. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
+	float HealthRegen = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0", ClampMax = "100"))
+	float RespawnHunger = 50.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0", ClampMax = "100"))
+	float RespawnThirst = 50.f;
+
+	/** Seconds you stay wet after leaving the water (shorter by a fire). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0", Units = "Seconds"))
+	float DryTime = 90.f;
+
+	/** Warmth lost per second in the water. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0"))
+	float SwimChill = 0.8f;
+
+	/** Warmth lost per second while wet out of the water. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0"))
+	float WetChill = 0.25f;
+
+	/** Warmth regained per second while dry. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0"))
+	float DryWarmRecovery = 0.3f;
+
+	/** T4: Warmth per second near a fire pit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0"))
+	float FireWarmRate = 2.f;
+
+	/** T4: drying speed multiplier near a fire pit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "1"))
+	float FireDryScale = 4.f;
+
+	/** T4: Warmth per second while resting in the lean-to. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Warmth", meta = (ClampMin = "0"))
+	float RestWarmRate = 1.5f;
+
+	// ---------- Death and respawn (Phase 3 spec 1.7, 4.1) ----------
+
+	/** Fade to black, then respawn after this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death", meta = (ClampMin = "0", Units = "Seconds"))
+	float RespawnDelay = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death", meta = (ClampMin = "0", Units = "Seconds"))
+	float DeathFadeTime = 1.f;
+
+	/** Dropped where you die with everything you carried (BP_Node_Satchel). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death")
+	TSubclassOf<AActor> SatchelClass;
+
+	/** Without a lean-to you respawn on the actor with this tag (the start beach). None found: the home ship. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death")
+	FName StartBeachTag = TEXT("OnFootStart");
 
 	/** Seconds to hold the interact key to gather from a resource node (Phase 3 spec 4.2), unless the node sets its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))

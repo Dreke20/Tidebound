@@ -112,7 +112,47 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Resources", meta = (ClampMin = "0"))
 	float ResourceSpacing = 22.f;
 
+	// ---- Vitals (Phase 3 spec 12): period gauges (KF14 parchment and brass), bottom right ----
+
+	/** Bottom-right corner of the gauge row, measured in from the bottom-right of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FVector2D VitalsOffset = FVector2D(40.0, 40.0);
+
+	/** One gauge plate. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FVector2D GaugeSize = FVector2D(118.0, 26.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals", meta = (ClampMin = "0"))
+	float GaugeSpacing = 12.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals", meta = (ClampMin = "6"))
+	int32 GaugeFontSize = 12;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor ParchmentColor = FLinearColor(0.78f, 0.66f, 0.45f, 0.92f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor BrassColor = FLinearColor(0.45f, 0.3f, 0.1f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor InkColor = FLinearColor(0.12f, 0.08f, 0.04f, 1.f);
+
+	/** Needle colour when a vital is low. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor DangerColor = FLinearColor(0.7f, 0.08f, 0.04f, 1.f);
+
+	/** Below this share a needle turns DangerColor. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals", meta = (ClampMin = "0", ClampMax = "1"))
+	float DangerShare = 0.25f;
+
+	/** The Wet mark. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Vitals")
+	FLinearColor WetColor = FLinearColor(0.1f, 0.35f, 0.75f, 1.f);
+
 private:
+	/** Draws the vitals gauges and the Wet mark. */
+	void PaintVitals(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
 	/** Draws the resource row (resources with a count above zero). */
 	void PaintResourceRow(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
 

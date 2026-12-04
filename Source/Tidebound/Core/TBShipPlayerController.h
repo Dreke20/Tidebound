@@ -52,6 +52,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
 
+	/** Eat the best food carried (1, D-pad left). Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> EatAction;
+
+	/** Drink the best drink carried (2, D-pad right). Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> DrinkAction;
+
 	/** First / third person (V, right stick click). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> ToggleViewAction;
@@ -129,6 +137,8 @@ private:
 	void OnToggleView(const FInputActionValue& Value);
 	void OnInteract(const FInputActionValue& Value);
 	void OnInteractReleased(const FInputActionValue& Value);
+	void OnEat(const FInputActionValue& Value);
+	void OnDrink(const FInputActionValue& Value);
 
 	void OnRudder(const FInputActionValue& Value);
 	void OnRudderReleased(const FInputActionValue& Value);

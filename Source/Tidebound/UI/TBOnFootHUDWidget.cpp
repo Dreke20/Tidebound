@@ -5,6 +5,7 @@
 #include "Characters/TBCharacterData.h"
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
+#include "Survival/TBVitalsComponent.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
@@ -71,6 +72,7 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 
 	PaintShipStrip(*Character, AllottedGeometry, OutDrawElements, Layer);
 	PaintResourceRow(*Character, AllottedGeometry, OutDrawElements, Layer);
+	PaintVitals(*Character, AllottedGeometry, OutDrawElements, Layer);
 
 	if (!Focus)
 	{
@@ -106,6 +108,81 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 			FSlateLayoutTransform(BarPos)), White, ESlateDrawEffect::None, HoldColor);
 	}
 	return Layer + 1;
+}
+
+void UTBOnFootHUDWidget::PaintVitals(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	int32 Layer) const
+{
+	const UTBVitalsComponent* Vitals = Character.GetVitals();
+	if (!Vitals || !Vitals->bVitalsActive)
+	{
+		return;
+	}
+	const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", GaugeFontSize);
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const FVector2f Screen = FVector2f(AllottedGeometry.GetLocalSize());
+	const FVector2f Plate(GaugeSize);
+	const float LabelH = GaugeFontSize * 1.5f;
+
+	auto Box = [&](const FVector2f& Pos, const FVector2f& Size, const FLinearColor& Col, int32 L)
+	{
+		FSlateDrawElement::MakeBox(OutDrawElements, L, AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Pos)), White, ESlateDrawEffect::None, Col);
+	};
+	auto Label = [&](const FString& Text, const FVector2f& CentreTop, const FLinearColor& Col)
+	{
+		const FVector2f Size = Measure->Measure(Text, Font);
+		FSlateDrawElement::MakeText(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(FVector2f(CentreTop.X - Size.X * 0.5f, CentreTop.Y))),
+			Text, Font, ESlateDrawEffect::None, Col);
+	};
+
+	struct FGauge { const TCHAR* Name; float Share; };
+	const FGauge Gauges[] = {
+		{ TEXT("Health"), Vitals->GetMaxHealth() > 0.f ? Vitals->GetHealth() / Vitals->GetMaxHealth() : 0.f },
+		{ TEXT("Hunger"), Vitals->GetHunger() / 100.f },
+		{ TEXT("Thirst"), Vitals->GetThirst() / 100.f },
+		{ TEXT("Warmth"), Vitals->GetWarmth() / 100.f },
+	};
+	const int32 Count = UE_ARRAY_COUNT(Gauges);
+	const float RowW = Count * Plate.X + (Count - 1) * GaugeSpacing;
+	FVector2f Pen(Screen.X - VitalsOffset.X - RowW, Screen.Y - VitalsOffset.Y - Plate.Y);
+	const float Border = 2.f;
+	for (const FGauge& G : Gauges)
+	{
+		const float Share = FMath::Clamp(G.Share, 0.f, 1.f);
+		// Engraved plate: a brass frame round parchment.
+		Box(Pen - FVector2f(Border, Border), Plate + FVector2f(Border, Border) * 2.f, BrassColor, Layer);
+		Box(Pen, Plate, ParchmentColor, Layer + 1);
+		// Scale: ten ticks, the half and the ends taller.
+		const float Inset = 8.f;
+		const float ScaleW = Plate.X - Inset * 2.f;
+		const float Base = Pen.Y + Plate.Y - 6.f;
+		Box(FVector2f(Pen.X + Inset, Base), FVector2f(ScaleW, 1.f), InkColor, Layer + 2);
+		for (int32 i = 0; i <= 10; ++i)
+		{
+			const float Tall = (i % 5 == 0) ? 9.f : 5.f;
+			Box(FVector2f(Pen.X + Inset + ScaleW * i / 10.f - 0.5f, Base - Tall), FVector2f(1.f, Tall), InkColor, Layer + 2);
+		}
+		// Needle.
+		const FLinearColor NeedleCol = Share < DangerShare ? DangerColor : InkColor;
+		const float NeedleX = Pen.X + Inset + ScaleW * Share;
+		Box(FVector2f(NeedleX - 1.5f, Pen.Y + 3.f), FVector2f(3.f, Plate.Y - 6.f), NeedleCol, Layer + 3);
+		Box(FVector2f(NeedleX - 4.f, Pen.Y + 2.f), FVector2f(8.f, 3.f), NeedleCol, Layer + 3);
+		Label(G.Name, FVector2f(Pen.X + Plate.X * 0.5f, Pen.Y - LabelH - 1.f), TextColor);
+		Pen.X += Plate.X + GaugeSpacing;
+	}
+
+	// Wet mark over the Warmth gauge.
+	if (Vitals->IsWet())
+	{
+		const FString Text = Vitals->IsInWater() ? TEXT("WET") : TEXT("Damp");
+		const FVector2f Size = Measure->Measure(Text, Font);
+		const FVector2f Pos(Screen.X - VitalsOffset.X - Plate.X * 0.5f - Size.X * 0.5f - 6.f, Screen.Y - VitalsOffset.Y - Plate.Y - LabelH * 2.f - 6.f);
+		Box(Pos - FVector2f(Border, Border), Size + FVector2f(12.f, 4.f) + FVector2f(Border, Border) * 2.f, BrassColor, Layer);
+		Box(Pos, Size + FVector2f(12.f, 4.f), WetColor, Layer + 1);
+		FSlateDrawElement::MakeText(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Pos + FVector2f(6.f, 2.f))),
+			Text, Font, ESlateDrawEffect::None, FLinearColor::White);
+	}
 }
 
 void UTBOnFootHUDWidget::PaintResourceRow(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,

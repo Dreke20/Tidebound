@@ -349,12 +349,21 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - Placed on Wreckfall: 7 driftwood, 3 shellfish, 3 fruit bushes, 2 casks, 3 crates ashore, 5 crates on the wreck (attached to the wreck pieces). Without regrowth: 61 Wood, 13 Rope, 13 Cloth, against 29 Wood, 7 Rope, 7 Cloth for camp and raft (spec 4.2 asks about 1.5×).
     - Empty nodes hide (and lose collision) until they regrow; crates are destroyed.
     - Greybox props read very pale under this level's golden-hour exposure; left for a look pass.
-- [ ] T3 Vitals:
+- [x] T3 Vitals:
   - `UTBVitalsComponent` (hunger, thirst, warmth, wet), eat and drink;
   - death, satchel, respawn at the start beach;
   - stranded rule changed (§1.7);
   - HUD gauges and the Wet mark.
   - Console: `tb.Vitals <hunger> <thirst> <warmth>`.
+  - *Done notes (2026-12-04):*
+    - `UTBVitalsComponent` on `ATBCharacter` (authority only). All rates live in `UTBCharacterData` › Survival: hunger 0.083/s and thirst 0.139/s (100 → 0 in about 20 and 12 min), ×1.5 while swimming or sprinting; damage 0.5 / 0.7 / 0.8 per s for each stat at 0; health regen 0.5/s while all three are ≥ 60.
+    - Warmth: −0.8/s swimming, −0.25/s wet, +0.3/s dry. `AddHeat(WarmPerSecond, DryScale)` is the hook for the T4 fire pit and lean-to (`FireWarmRate` 2, `FireDryScale` 4, `RestWarmRate` 1.5).
+    - Deviation: "in the water" also covers being awash (feet below the passing wave: wading, the raft's low deck later), not only swimming. You stay wet for `DryTime` 90 s after; the HUD shows "WET" in the water and "Damp" while drying.
+    - Eat [1 / D-pad left] and Drink [2 / D-pad right] use the carried item that restores most (`IA_Eat`, `IA_Drink` in `IMC_OnFoot`). Refused at 99 or more, or with nothing to use. `tb.Vitals <h> <t> <w> [health]` sets the stats.
+    - Death: leaves the helm, drops a `BP_Node_Satchel` holding the whole inventory (Pick up, then it is destroyed), fades out, and wakes after `RespawnDelay` 2.5 s on the lean-to (`SetRespawnPoint`, T4), else on the `OnFootStart` actor (Beach_Log), with hunger and thirst 50 and warmth and health full. The satchel attaches to whatever the body stood on (island, ship). If the body was in the sea, the satchel floats: `ATBResourceNode::StartFloating` rides the wave height.
+    - Stranded (§1.7): any afloat ship or island bounds within `StrandedDistance` 60 m resets the 20 s clock, so swimming to the wreck is safe. When it runs out you go to the nearer of the land respawn and the afloat home ship. With neither, you go to the nearest afloat ship, or keep treading water while the home ship respawns.
+    - Tested in PIE: decay; eating with nothing carried is refused, eating cooked food gives +30; chill while swimming; death ashore and at sea; the satchel attached to the island and floating; respawn on Beach_Log; picking up the satchel; stranded 300 m out → aboard the nearer sloop; HUD gauges, danger needle and WET mark.
+    - Not done yet: the vitals inset on the helm HUD (§12) is left for T5/T6, when the helm HUD is touched for the raft. The four gauge plates draw only on foot.
 - [ ] T4 Building:
   - build mode, ghost, placement checks, costs;
   - fire pit (cook, warmth, drying), lean-to (respawn, rest), chest, rain catcher;

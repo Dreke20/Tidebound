@@ -114,6 +114,14 @@ void ATBShipPlayerController::SetupInputComponent()
 		EIC->BindAction(SprintAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnSprintCompleted);
 		EIC->BindAction(SprintAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnSprintCompleted);
 	}
+	if (EatAction)
+	{
+		EIC->BindAction(EatAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnEat);
+	}
+	if (DrinkAction)
+	{
+		EIC->BindAction(DrinkAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnDrink);
+	}
 	if (ToggleViewAction)
 	{
 		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
@@ -217,6 +225,22 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 		{
 			Helm->LeaveHelm();
 		}
+	}
+}
+
+void ATBShipPlayerController::OnEat(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->Eat();
+	}
+}
+
+void ATBShipPlayerController::OnDrink(const FInputActionValue& Value)
+{
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->Drink();
 	}
 }
 
