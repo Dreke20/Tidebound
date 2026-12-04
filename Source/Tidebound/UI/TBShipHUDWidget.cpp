@@ -140,6 +140,15 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	Box(Pen, FVector2f(Bar.X * FMath::Clamp(Level, 0.f, 1.f), Bar.Y), TextColor);
 	Box(Pen + FVector2f(Bar.X * 0.5f - 1.f, 0.f), FVector2f(2.f, Bar.Y), FLinearColor(0.f, 0.f, 0.f, 0.8f)); // half-sail mark
 
+	// --- Aim mode -----------------------------------------------------------------
+	if (Ship->IsAiming())
+	{
+		Pen.Y += Bar.Y + LineH * 0.4f;
+		const UTBBroadsideComponent* Aimed = Ship->GetAimedBroadside();
+		const TCHAR* SideName = Ship->GetAimSide() == ETBBroadsideSide::Port ? TEXT("Port") : TEXT("Starboard");
+		Text(FString::Printf(TEXT("Aiming %s  %+.1f deg"), SideName, Aimed ? Aimed->GetElevation() : 0.f), Pen, AimTextColor);
+	}
+
 	return Layer;
 }
 

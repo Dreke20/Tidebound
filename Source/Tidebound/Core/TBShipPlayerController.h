@@ -13,7 +13,7 @@ class UTBShipHUDWidget;
 /**
  * Translates Enhanced Input into ship component commands (StepSail, SetRudder, look).
  * Assets are assigned in BP_ShipPlayerController: IMC_Ship and the IA_ actions.
- * Aim / fire / repair bindings arrive with T11-T13.
+ * Fire / repair bindings arrive with T12-T13.
  */
 UCLASS()
 class TIDEBOUND_API ATBShipPlayerController : public APlayerController
@@ -44,6 +44,22 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
 
+	/** Hold to aim the broadside on the side the camera faces (right mouse, left trigger). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> AimAction;
+
+	/** Axis1D: raise/lower the aimed side's guns while aiming (mouse Y, right stick Y). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> AimElevationAction;
+
+	/** Degrees of elevation per unit of mouse movement. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
+	float AimElevationMouseSensitivity = 0.1f;
+
+	/** Degrees per second of elevation change at full stick deflection. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
+	float AimElevationGamepadRate = 8.f;
+
 	/** Multiplier for gamepad look (stick values are rates, not mouse deltas). Degrees per second at full deflection. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
 	float GamepadLookRate = 120.f;
@@ -63,4 +79,7 @@ private:
 	void OnSailUp(const FInputActionValue& Value);
 	void OnSailDown(const FInputActionValue& Value);
 	void OnLook(const FInputActionValue& Value);
+	void OnAimStarted(const FInputActionValue& Value);
+	void OnAimCompleted(const FInputActionValue& Value);
+	void OnAimElevation(const FInputActionValue& Value);
 };

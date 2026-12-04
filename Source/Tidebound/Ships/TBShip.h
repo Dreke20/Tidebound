@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "Ships/TBBroadsideComponent.h"
 #include "TBShip.generated.h"
 
 class UStaticMeshComponent;
@@ -32,6 +33,14 @@ public:
 	/** Orbit the chase camera around the ship (mouse / right stick). X = yaw, Y = pitch. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Camera")
 	void AddLookInput(FVector2D LookDelta);
+
+	/** Aim mode (local camera state). Entering picks the side the camera is looking toward. */
+	void SetAiming(bool bNewAiming);
+	bool IsAiming() const { return bAiming; }
+	ETBBroadsideSide GetAimSide() const { return AimSide; }
+
+	UTBBroadsideComponent* GetBroadside(ETBBroadsideSide InSide) const;
+	UTBBroadsideComponent* GetAimedBroadside() const { return GetBroadside(AimSide); }
 
 	/** Camera yaw relative to the bow, degrees (-180..180). 0 = looking forward from behind. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Camera")
@@ -95,6 +104,49 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (ClampMin = "0"))
 	float LookSensitivity = 1.f;
 
+	/** Height above the hull origin the chase camera looks at (the rig, not the waterline). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera", meta = (Units = "Centimeters"))
+	float ChaseTargetHeight = 350.f;
+
+	// ---- Aim camera (low over-the-rail view on the aimed side) ----
+
+	/** Time to blend between the chase and aim views. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float AimBlendTime = 0.4f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (ClampMin = "0", Units = "Centimeters"))
+	float AimArmLength = 450.f;
+
+	/**
+	 * Arm pivot for the aim camera, in ship space for the starboard side (Y is mirrored for port).
+	 * Y minus AimArmLength is where the camera sits: keep it outboard of the mast and the swinging boom,
+	 * or the leeward-side view ends up inside the sail.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim")
+	FVector AimRailOffset = FVector(-100.0, 550.0, 320.0);
+
+	/** Aim camera pitch at zero gun elevation. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (Units = "Degrees"))
+	float AimCameraPitch = -3.f;
+
+	/** Camera pitch added per degree of gun elevation, so raising the guns visibly lifts the view. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (ClampMin = "0"))
+	float AimPitchPerElevation = 0.6f;
+
+	/** How far the player can look fore and aft of the beam while aiming. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (ClampMin = "0", ClampMax = "90", Units = "Degrees"))
+	float AimYawRange = 35.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Camera|Aim", meta = (ClampMin = "5", ClampMax = "170", Units = "Degrees"))
+	float AimFOV = 75.f;
+
+	/** Test-only: hold aim mode on DebugAimSide without input (automated checks). Leave off in play. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Debug")
+	bool bDebugHoldAim = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Debug")
+	ETBBroadsideSide DebugAimSide = ETBBroadsideSide::Starboard;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBShipMovementComponent> ShipMovement;
 
@@ -108,9 +160,24 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UTBShipEffectsComponent> Effects;
 
+	/** Port battery: gun ports are child scene components added in the ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBBroadsideComponent> PortBroadside;
+
+	/** Starboard battery: gun ports are child scene components added in the ship Blueprint. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
+	TObjectPtr<UTBBroadsideComponent> StarboardBroadside;
+
 private:
 	void UpdateChaseCamera(float DeltaSeconds);
 
 	float LookYawOffset = 0.f;
 	float LookPitch = 0.f;
+
+	bool bAiming = false;
+	ETBBroadsideSide AimSide = ETBBroadsideSide::Starboard;
+	float AimAlpha = 0.f;      // 0 = chase view, 1 = aim view (linear; eased when applied)
+	float AimYawOffset = 0.f;  // look fore/aft of the beam while aiming
+	float ChaseArmCurrent = 0.f;
+	float ChaseFOVCurrent = 0.f;
 };

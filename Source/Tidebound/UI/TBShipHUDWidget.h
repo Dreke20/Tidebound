@@ -62,6 +62,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
 	FLinearColor TextColor = FLinearColor(1.f, 0.97f, 0.9f);
 
+	/** Colour of the aim-mode line (side and gun elevation). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Colours")
+	FLinearColor AimTextColor = FLinearColor(1.f, 0.8f, 0.35f);
+
 	/** Below this efficiency the ship counts as in irons (when the wind is forward of the beam). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD", meta = (ClampMin = "0", ClampMax = "1"))
 	float IronsEfficiency = 0.05f;

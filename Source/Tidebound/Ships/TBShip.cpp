@@ -27,11 +27,19 @@ ATBShip::ATBShip()
 	Rudder = CreateDefaultSubobject<UTBRudderComponent>(TEXT("Rudder"));
 	Effects = CreateDefaultSubobject<UTBShipEffectsComponent>(TEXT("Effects"));
 
+	PortBroadside = CreateDefaultSubobject<UTBBroadsideComponent>(TEXT("PortBroadside"));
+	PortBroadside->SetupAttachment(HullMesh);
+	PortBroadside->Side = ETBBroadsideSide::Port;
+
+	StarboardBroadside = CreateDefaultSubobject<UTBBroadsideComponent>(TEXT("StarboardBroadside"));
+	StarboardBroadside->SetupAttachment(HullMesh);
+	StarboardBroadside->Side = ETBBroadsideSide::Starboard;
+
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);
 	CameraArm->SetUsingAbsoluteRotation(true); // steady horizon: rotation is set in UpdateChaseCamera
 	CameraArm->TargetArmLength = ChaseArmLength;
-	CameraArm->TargetOffset = FVector(0.f, 0.f, 350.f); // aim at the rig, not the waterline
+	CameraArm->TargetOffset = FVector(0.f, 0.f, ChaseTargetHeight); // set every tick in UpdateChaseCamera
 	CameraArm->bUsePawnControlRotation = false;
 	CameraArm->bInheritPitch = false;
 	CameraArm->bInheritYaw = false;
@@ -46,6 +54,8 @@ ATBShip::ATBShip()
 	ChaseCamera->SetFieldOfView(BaseFOV);
 
 	LookPitch = DefaultLookPitch;
+	ChaseArmCurrent = ChaseArmLength;
+	ChaseFOVCurrent = BaseFOV;
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 }
@@ -55,16 +65,47 @@ void ATBShip::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 	LookYawOffset = 0.f;
 	LookPitch = DefaultLookPitch;
+	ChaseArmCurrent = ChaseArmLength;
+	ChaseFOVCurrent = BaseFOV;
+	bAiming = false;
+	AimAlpha = 0.f;
+}
+
+UTBBroadsideComponent* ATBShip::GetBroadside(ETBBroadsideSide InSide) const
+{
+	return InSide == ETBBroadsideSide::Port ? PortBroadside : StarboardBroadside;
+}
+
+void ATBShip::SetAiming(bool bNewAiming)
+{
+	if (bNewAiming && !bAiming)
+	{
+		// Aim toward whichever beam the camera is facing: looking right of the bow = starboard.
+		AimSide = FRotator::NormalizeAxis(LookYawOffset) >= 0.f ? ETBBroadsideSide::Starboard : ETBBroadsideSide::Port;
+		AimYawOffset = 0.f;
+	}
+	bAiming = bNewAiming;
 }
 
 void ATBShip::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bDebugHoldAim)
+	{
+		bAiming = true;
+		AimSide = DebugAimSide;
+	}
 	UpdateChaseCamera(DeltaSeconds);
 }
 
 void ATBShip::AddLookInput(FVector2D LookDelta)
 {
+	if (bAiming)
+	{
+		// While aiming, X looks fore/aft along the side; Y belongs to gun elevation (IA_AimElevation).
+		AimYawOffset = FMath::Clamp(AimYawOffset + LookDelta.X * LookSensitivity, -AimYawRange, AimYawRange);
+		return;
+	}
 	LookYawOffset = FRotator::NormalizeAxis(LookYawOffset + LookDelta.X * LookSensitivity);
 	LookPitch = FMath::Clamp(LookPitch + LookDelta.Y * LookSensitivity, MinLookPitch, MaxLookPitch);
 }
@@ -77,10 +118,26 @@ void ATBShip::UpdateChaseCamera(float DeltaSeconds)
 	}
 
 	const FRotator ShipRot = GetActorRotation();
+	const FRotator YawOnly(0.f, ShipRot.Yaw, 0.f);
 
-	// Steady horizon: no roll, only a share of the ship's pitch.
-	const FRotator ArmRot(LookPitch + ShipRot.Pitch * CameraPitchFollow, ShipRot.Yaw + LookYawOffset, 0.f);
+	// Chase view. Steady horizon: no roll, only a share of the ship's pitch.
+	const FRotator ChaseRot(LookPitch + ShipRot.Pitch * CameraPitchFollow, ShipRot.Yaw + LookYawOffset, 0.f);
+	const FVector ChaseOffset(0.f, 0.f, ChaseTargetHeight);
+
+	// Aim view: low over the aimed rail, looking out along the beam; pitch follows gun elevation.
+	const float SideSign = AimSide == ETBBroadsideSide::Starboard ? 1.f : -1.f;
+	const UTBBroadsideComponent* Aimed = GetAimedBroadside();
+	const float Elevation = Aimed ? Aimed->GetElevation() : 0.f;
+	const FRotator AimRot(AimCameraPitch + Elevation * AimPitchPerElevation, ShipRot.Yaw + 90.f * SideSign + AimYawOffset, 0.f);
+	const FVector AimOffset = YawOnly.RotateVector(FVector(AimRailOffset.X, AimRailOffset.Y * SideSign, AimRailOffset.Z));
+
+	AimAlpha = FMath::FInterpConstantTo(AimAlpha, bAiming ? 1.f : 0.f, DeltaSeconds, 1.f / AimBlendTime);
+	const float Blend = FMath::SmoothStep(0.f, 1.f, AimAlpha);
+
+	FRotator ArmRot = FQuat::Slerp(ChaseRot.Quaternion(), AimRot.Quaternion(), Blend).Rotator();
+	ArmRot.Roll = 0.f;
 	CameraArm->SetWorldRotation(ArmRot);
+	CameraArm->TargetOffset = FMath::Lerp(ChaseOffset, AimOffset, Blend);
 
 	float SpeedFraction = 0.f;
 	if (ShipMovement && ShipData && ShipData->MaxSpeed > 0.f)
@@ -90,10 +147,12 @@ void ATBShip::UpdateChaseCamera(float DeltaSeconds)
 
 	const float TargetArm = ChaseArmLength * (1.f + ArmLengthBoostAtTopSpeed * SpeedFraction);
 	const float TargetFOV = BaseFOV + FOVBoostAtTopSpeed * SpeedFraction;
-	CameraArm->TargetArmLength = FMath::FInterpTo(CameraArm->TargetArmLength, TargetArm, DeltaSeconds, SpeedEffectInterpSpeed);
-	ChaseCamera->SetFieldOfView(FMath::FInterpTo(ChaseCamera->FieldOfView, TargetFOV, DeltaSeconds, SpeedEffectInterpSpeed));
+	ChaseArmCurrent = FMath::FInterpTo(ChaseArmCurrent, TargetArm, DeltaSeconds, SpeedEffectInterpSpeed);
+	ChaseFOVCurrent = FMath::FInterpTo(ChaseFOVCurrent, TargetFOV, DeltaSeconds, SpeedEffectInterpSpeed);
+	CameraArm->TargetArmLength = FMath::Lerp(ChaseArmCurrent, AimArmLength, Blend);
+	ChaseCamera->SetFieldOfView(FMath::Lerp(ChaseFOVCurrent, AimFOV, Blend));
 
-	// Keep the controller's view rotation in step with the camera (used by aiming later).
+	// Keep the controller's view rotation in step with the camera.
 	if (AController* C = GetController())
 	{
 		C->SetControlRotation(ArmRot);

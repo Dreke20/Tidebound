@@ -71,6 +71,16 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnLook);
 	}
+	if (AimAction)
+	{
+		EIC->BindAction(AimAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnAimStarted);
+		EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnAimCompleted);
+		EIC->BindAction(AimAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnAimCompleted);
+	}
+	if (AimElevationAction)
+	{
+		EIC->BindAction(AimElevationAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnAimElevation);
+	}
 }
 
 ATBShip* ATBShipPlayerController::GetShip() const
@@ -128,4 +138,37 @@ void ATBShipPlayerController::OnLook(const FInputActionValue& Value)
 	}
 
 	Ship->AddLookInput(Look);
+}
+
+void ATBShipPlayerController::OnAimStarted(const FInputActionValue& Value)
+{
+	if (ATBShip* Ship = GetShip())
+	{
+		Ship->SetAiming(true);
+	}
+}
+
+void ATBShipPlayerController::OnAimCompleted(const FInputActionValue& Value)
+{
+	if (ATBShip* Ship = GetShip())
+	{
+		Ship->SetAiming(false);
+	}
+}
+
+void ATBShipPlayerController::OnAimElevation(const FInputActionValue& Value)
+{
+	ATBShip* Ship = GetShip();
+	if (!Ship || !Ship->IsAiming())
+	{
+		return;
+	}
+
+	// Same rate-vs-delta split as look: sticks report a rate, the mouse a per-frame delta.
+	const bool bFromGamepad = GetInputAnalogKeyState(EKeys::Gamepad_RightY) != 0.f;
+	const float Delta = Value.Get<float>() * (bFromGamepad ? AimElevationGamepadRate * GetWorld()->GetDeltaSeconds() : AimElevationMouseSensitivity);
+	if (UTBBroadsideComponent* Broadside = Ship->GetAimedBroadside())
+	{
+		Broadside->AdjustElevation(Delta);
+	}
 }
