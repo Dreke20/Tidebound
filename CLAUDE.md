@@ -63,4 +63,4 @@ All assets in `GeneratedAssets\` and anything made with Tripo or AI image tools 
 
 ## Making 3D models
 
-When Dreke wants more props (including when Grok Bot usage has run out), follow `docs/Tripo_Pipeline.md`. Dreke generates in Tripo Studio on his paid Pro plan; Claude never uses the Tripo API, a paid key, or the tripo MCP. Claude then decimates, imports, and logs the license as in that doc.
+When Dreke wants more props (including when Grok Bot usage has run out), follow `docs/Tripo_Pipeline.md`. Dreke generates in Tripo Studio on his paid Pro plan; Claude never uses the Tripo API, a paid key, or the tripo MCP. Claude then decimates, imports, and logs the license as in that doc. The default Image-to-3D recipe is **H3.5 Preview** at about **45 credits** (single Image mode, 2K PBR, Remove Lighting on, Ultra Mesh off, Generate in Parts off, one variant) — not the older H3.1 / 30-credit settings. See that doc for the full recipe, costs, and lessons (do not use Generate in Parts, do not bake HD textures onto Smart Mesh, use Unreal's free animations instead of Tripo Animate).

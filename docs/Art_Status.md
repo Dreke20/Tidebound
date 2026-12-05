@@ -8,4 +8,11 @@ None.
 
 ## Still placeholder
 
-Everything in `GeneratedAssets\` (Icons, Textures, Models, Characters) and anything made with Tripo or AI image tools, including the Gilded Charter character and the upcoming sloop.
+Everything in `GeneratedAssets\` (Icons, Textures, Models, Characters) and anything made with Tripo or AI image tools.
+
+Named entries (all placeholder unless Dreke promotes them). Paths are outside this repo, under `C:\Users\dreke\OneDrive\Desktop\Game\Tidebound\`:
+
+| Asset | Path | Status |
+|---|---|---|
+| Gilded Charter character | `GeneratedAssets/Characters/GildedCharter` | placeholder |
+| Sloop | `GeneratedAssets/Models/Ships/Sloop` | placeholder |

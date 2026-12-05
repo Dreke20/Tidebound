@@ -53,13 +53,25 @@ Image to 3D in Tripo Studio has **no text prompt**. If the reference needs a rec
 
 Exact settings:
 
-- Mode: **Image to 3D**
-- Model: **HD Model, H3.1**
+- Mode: **Image to 3D**, single **Image** (not Multi-view or Batch)
+- Model: **H3.5 Preview**
 - Texture: **on**, **2K PBR**
+- **Remove Lighting: on**
 - **Ultra Mesh: off**
 - **4K: off**
-- Cost: about **30 credits**
-- **Skip** Smart Mesh, rigging, and segmentation unless Dreke explicitly OKs them
+- **Generate in Parts: off**
+- Variants: always **1**
+- Cost: about **45 credits**
+- **Skip** Smart Mesh, Retopology, Auto Rig, and Animate unless Dreke explicitly OKs them (see lessons and costs below)
+
+### Lessons learned (Studio)
+
+- **Generate in Parts** turns texture off, so do not use it for game art. Export one mesh and split parts (mast, boom, bowsprit, and so on) in Blender instead.
+- **Smart Mesh P2.0** gives about **27k clean quads** but **no texture and no UVs**. Its proportions also differ from an HD generation of the same image (the sloop Smart Mesh was about 1 m beamier after both were scaled to a 12 m hull). Do not bake an HD texture onto a Smart Mesh of the same reference, and do not treat Smart Mesh as a drop-in retopo of the HD model.
+- **Retopology** (standard) is about **10 credits**. Smart Mesh retopo is about **40 credits**.
+- **Auto Rig** is **20 credits**. Use the **UE5 Mannequin** preset when rigging a character for Unreal. If the HD mesh is very dense, retopologize first.
+- **Animate** is **20 credits**. Do not use it — use Unreal's free animations (and retarget to a UE5 Mannequin rig) instead.
+- Always set the **variant count to 1**. Extra variants spend credits for nothing we need.
 
 ### 4. Dreke saves the raw GLB
 
