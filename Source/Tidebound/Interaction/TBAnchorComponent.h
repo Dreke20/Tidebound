@@ -24,6 +24,7 @@ class TIDEBOUND_API UTBAnchorComponent : public UTBInteractableComponent
 public:
 	UTBAnchorComponent();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
 
 	virtual bool CanInteract(const ATBCharacter* Character) const override;
 	virtual FText GetPrompt(const ATBCharacter* Character) const override;
@@ -83,12 +84,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Anchor")
 	FText HaulPrompt;
 
+	/** Optional: a component on the ship showing the anchor stowed at the bow. It is hidden while the anchor is down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Anchor")
+	FName StowedAnchorComponentName;
+
 private:
 	const UTBShipData* GetShipData() const;
 	bool HasCapstan() const;
 
+	UFUNCTION()
+	void OnRep_Anchored();
+
+	/** Shows the stowed anchor while the anchor is up (every machine). */
+	void UpdateStowedAnchor();
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> StowedAnchor;
+
 	// Replicated for the HUD, the prompts and the rode (Phase 4 T2); only the server writes them.
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_Anchored)
 	bool bAnchored = false;
 
 	UPROPERTY(Replicated)

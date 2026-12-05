@@ -164,6 +164,42 @@ bool UTBAnchorComponent::Interact(ATBCharacter* Character)
 	return LetGoAnchor(false);
 }
 
+void UTBAnchorComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!StowedAnchorComponentName.IsNone() && GetOwner())
+	{
+		TArray<USceneComponent*> Components;
+		GetOwner()->GetComponents(Components);
+		for (USceneComponent* Component : Components)
+		{
+			if (Component && Component->GetFName() == StowedAnchorComponentName)
+			{
+				StowedAnchor = Component;
+				break;
+			}
+		}
+		if (!StowedAnchor)
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("%s: no component named '%s' for the stowed anchor."), *GetNameSafe(GetOwner()), *StowedAnchorComponentName.ToString());
+		}
+	}
+	UpdateStowedAnchor();
+}
+
+void UTBAnchorComponent::OnRep_Anchored()
+{
+	UpdateStowedAnchor();
+}
+
+void UTBAnchorComponent::UpdateStowedAnchor()
+{
+	if (StowedAnchor)
+	{
+		StowedAnchor->SetVisibility(!bAnchored, true);
+	}
+}
+
 bool UTBAnchorComponent::LetGoAnchor(bool bForce)
 {
 	ATBShip* Ship = GetShip();
@@ -183,6 +219,7 @@ bool UTBAnchorComponent::LetGoAnchor(bool bForce)
 	WeighProgress = 0.f;
 	Island = Bed;
 	AnchorLocal = Bed->GetActorTransform().InverseTransformPosition(Point);
+	UpdateStowedAnchor();
 	UE_LOG(LogTidebound, Log, TEXT("%s: anchor down off %s, %.1f m below the bow"), *Ship->GetName(), *Bed->GetDisplayName().ToString(),
 		(GetComponentLocation().Z - Point.Z) / 100.f);
 	return true;
@@ -216,6 +253,7 @@ void UTBAnchorComponent::StowAnchor()
 	bAnchored = false;
 	WeighProgress = 0.f;
 	Island.Reset();
+	UpdateStowedAnchor();
 	if (bWasDown)
 	{
 		UE_LOG(LogTidebound, Log, TEXT("%s: anchor up"), *GetNameSafe(GetOwner()));

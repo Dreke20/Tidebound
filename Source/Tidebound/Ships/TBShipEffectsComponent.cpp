@@ -61,27 +61,36 @@ void UTBShipEffectsComponent::BeginPlay()
 		}
 	}
 
-	// Find the sail mesh added in the Blueprint and remember its rest shape.
-	TArray<UStaticMeshComponent*> Meshes;
-	Ship->GetComponents(Meshes);
-	for (UStaticMeshComponent* Mesh : Meshes)
+	// Find the sails added in the Blueprint and remember their rest shapes.
+	auto AddSail = [this, Ship](FName Name, bool bUniformFurl)
 	{
-		if (Mesh && Mesh->GetFName() == SailComponentName)
+		TArray<USceneComponent*> Components;
+		Ship->GetComponents(Components);
+		USceneComponent* const* Found = Components.FindByPredicate([Name](const USceneComponent* C) { return C && C->GetFName() == Name; });
+		if (!Found)
 		{
-			SailComponent = Mesh;
-			break;
+			UE_LOG(LogTidebound, Warning, TEXT("%s: no component named '%s' for the sail visual."), *GetNameSafe(Ship), *Name.ToString());
+			return;
 		}
-	}
-	if (SailComponent && SailComponent->GetStaticMesh())
+		FSailVisual& Sail = SailVisuals.AddDefaulted_GetRef();
+		Sail.Component = *Found;
+		Sail.BaseLocation = (*Found)->GetRelativeLocation();
+		Sail.BaseRotation = (*Found)->GetRelativeRotation();
+		Sail.BaseScale = (*Found)->GetRelativeScale3D();
+		Sail.bUniformFurl = bUniformFurl;
+		if (const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(*Found); Mesh && Mesh->GetStaticMesh())
+		{
+			const FBoxSphereBounds Bounds = Mesh->GetStaticMesh()->GetBounds();
+			Sail.FootZ = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+		}
+	};
+	if (!SailComponentName.IsNone())
 	{
-		SailBaseLocation = SailComponent->GetRelativeLocation();
-		SailBaseRotation = SailComponent->GetRelativeRotation();
-		SailBaseScale = SailComponent->GetRelativeScale3D();
-		SailBaseHeight = SailComponent->GetStaticMesh()->GetBounds().BoxExtent.Z * 2.f * SailBaseScale.Z;
+		AddSail(SailComponentName, false);
 	}
-	else if (!SailComponentName.IsNone())
+	for (const FName Name : ExtraSailComponentNames)
 	{
-		UE_LOG(LogTidebound, Warning, TEXT("%s: no static mesh component named '%s' for the sail visual."), *GetNameSafe(Ship), *SailComponentName.ToString());
+		AddSail(Name, true);
 	}
 
 	CreakTimer = FMath::FRandRange(CreakIntervalMin, CreakIntervalMax);
@@ -240,7 +249,7 @@ void UTBShipEffectsComponent::UpdateWater(const ATBShip& Ship, float SpeedFracti
 void UTBShipEffectsComponent::UpdateSail(const ATBShip& Ship, float DeltaTime)
 {
 	const UTBSailComponent* Sails = Ship.GetSails();
-	if (!SailComponent || !Sails || SailBaseHeight <= 0.f)
+	if (SailVisuals.IsEmpty() || !Sails)
 	{
 		return;
 	}
@@ -254,19 +263,36 @@ void UTBShipEffectsComponent::UpdateSail(const ATBShip& Ship, float DeltaTime)
 	SailBelly = FMath::FInterpTo(SailBelly, TargetBelly, DeltaTime, SailShapeInterpSpeed);
 	LuffAlpha = FMath::FInterpTo(LuffAlpha, bLuffingNow ? 1.f : 0.f, DeltaTime, SailShapeInterpSpeed);
 	LuffPhase = FMath::Fmod(LuffPhase + DeltaTime * LuffFlutterHz * UE_TWO_PI, UE_TWO_PI);
+	const float BellyScale = FMath::Lerp(1.f, FullBellyScale, SailBelly);
+	const float FlutterYaw = FMath::Sin(LuffPhase) * LuffFlutterDeg * LuffAlpha;
 
-	// Keep the foot of the sail on the boom while its height shrinks.
-	FVector Scale = SailBaseScale;
-	Scale.Z *= SailHeightScale;
-	Scale.Y *= FMath::Lerp(1.f, FullBellyScale, SailBelly);
-	FVector Location = SailBaseLocation;
-	Location.Z -= 0.5f * SailBaseHeight * (1.f - SailHeightScale);
+	for (const FSailVisual& Sail : SailVisuals)
+	{
+		USceneComponent* Component = Sail.Component.Get();
+		if (!Component)
+		{
+			continue;
+		}
+		FVector Scale = Sail.BaseScale;
+		FVector Location = Sail.BaseLocation;
+		if (Sail.bUniformFurl)
+		{
+			Scale *= SailHeightScale; // shrinks toward its origin, the tack
+		}
+		else
+		{
+			// Shorten the sail but keep its foot on the boom.
+			Scale.Z *= SailHeightScale;
+			Location.Z += Sail.BaseScale.Z * Sail.FootZ * (1.f - SailHeightScale);
+		}
+		Scale.Y *= BellyScale;
 
-	FRotator Rotation = SailBaseRotation;
-	Rotation.Yaw += FMath::Sin(LuffPhase) * LuffFlutterDeg * LuffAlpha;
+		FRotator Rotation = Sail.BaseRotation;
+		Rotation.Yaw += FlutterYaw;
 
-	SailComponent->SetRelativeLocationAndRotation(Location, Rotation);
-	SailComponent->SetRelativeScale3D(Scale);
+		Component->SetRelativeLocationAndRotation(Location, Rotation);
+		Component->SetRelativeScale3D(Scale);
+	}
 }
 
 void UTBShipEffectsComponent::UpdateSound(float SpeedFraction, float MotionRate, bool bLuffingNow, float DeltaTime)

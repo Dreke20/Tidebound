@@ -17,7 +17,8 @@ class UTBHullComponent;
  * Cosmetic ship feedback, driven only by reading ship state (never writes it), so it runs the same on every machine:
  * - Niagara bow wave and wake, scaled by speed through a float user parameter (IntensityParameter, 0..1),
  * - a one-shot bow spray when the bow drops sharply into a wave,
- * - sail visual: the sail mesh shortens with SailLevel, bellies out with Efficiency and flutters when luffing,
+ * - sail visual: the sail mesh shortens with SailLevel (keeping its foot on the boom), bellies out with Efficiency and flutters
+ *   when luffing; extra sails (a jib) shrink toward their own origin (the tack) as the sail comes in,
  * - sounds: wind loop scaled by speed, random hull creaks (more often in a seaway), sail flap loop when luffing,
  * - per gun: muzzle flash + smoke and a cannon boom (from the broadsides' OnGunFired),
  * - per hull hit: wood splinters and a crunch (from the hull's OnHullHit),
@@ -79,11 +80,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail")
 	FName SailComponentName = TEXT("SailMesh");
 
+	/**
+	 * Other sails that set and furl with the main (a jib). Each is a scene component (a pivot placed at the sail's tack, with
+	 * the sail mesh under it): it scales uniformly toward its origin as the sail comes in, and bellies like the main.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail")
+	TArray<FName> ExtraSailComponentNames;
+
 	/** Sail height scale when furled (the sail shrinks down onto the boom). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float FurledHeightScale = 0.12f;
 
-	/** Sail thickness multiplier at full Efficiency (the "belly"); 1 = flat. */
+	/** Sail thickness multiplier at full Efficiency (the "belly"); 1 = flat. A flat greybox sail needs a big one; a modelled sail already has its belly. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effects|Sail", meta = (ClampMin = "1"))
 	float FullBellyScale = 15.f;
 
@@ -234,13 +242,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> FlapComponent;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMeshComponent> SailComponent;
-
-	FVector SailBaseLocation = FVector::ZeroVector;
-	FVector SailBaseScale = FVector::OneVector;
-	FRotator SailBaseRotation = FRotator::ZeroRotator;
-	float SailBaseHeight = 0.f; // cm, full-height sail
+	struct FSailVisual
+	{
+		TWeakObjectPtr<USceneComponent> Component;
+		FVector BaseLocation = FVector::ZeroVector;
+		FVector BaseScale = FVector::OneVector;
+		FRotator BaseRotation = FRotator::ZeroRotator;
+		float FootZ = 0.f; // the mesh's lowest point, in its own space (cm): kept fixed as the main sail shortens
+		bool bUniformFurl = false;
+	};
+	TArray<FSailVisual> SailVisuals;
 	float SailHeightScale = 1.f;
 	float SailBelly = 0.f;
 	float LuffAlpha = 0.f;
