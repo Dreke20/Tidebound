@@ -1,6 +1,6 @@
 # Phase 4 spec: Multiplayer test
 
-> **Draft (2026-12-04), not approved yet.** Don't start any task until Rod passes the Phase 3 gate and approves this spec. The questions only Rod can answer are in §14; the draft assumes the recommended answer for each, marked **(assumed)**.
+> **Decisions confirmed by Rod (2026-12-04).** The spec counts as approved once Rod passes the Phase 3 gate; don't start T1 before then. Rod kept the recommended answer to each question in §14, marked **(decided)**.
 
 **Goal:** 2–8 players in one world on a server they connect to, doing everything Phases 1–3 do:
 - sail, aim and fire broadsides;
@@ -53,7 +53,7 @@ Note ideas in `docs/Phase4_Ideas.md` and don't build them.
    - display name and colour.
 
    The home ship and respawn point stay on the character, replicated to its owner.
-5. **Mutual-flag PvP (assumed, §14.3).** Each player raises or lowers a flag. Harm between two players needs both flags raised. Harm here means:
+5. **Mutual-flag PvP (decided, §14.3).** Each player raises or lowers a flag. Harm between two players needs both flags raised. Harm here means:
    - cannon damage to a ship someone else owns or stands on;
    - grappling and boarding another player's ship;
    - taking its helm.
@@ -63,17 +63,17 @@ Note ideas in `docs/Phase4_Ideas.md` and don't build them.
    - A ship you build (the raft), or take by its helm from an AI, is yours. Its owner is a player id on the ship (`OwnerPlayer`).
    - Any player may walk aboard. Only the owner, or players the owner has added as crew, may take the helm.
    - The exception is a flagged-PvP capture: both flagged, and nobody at the helm.
-   - Crew is a simple per-ship list. The owner adds crew by looking at a player and pressing a key (assumed, §14.4).
+   - Crew is a simple per-ship list. The owner adds crew by looking at a player and pressing a key (decided, §14.4).
 7. **Islands move only on the server.** Drift steps and tremors are replicated transforms. "Unwatched" (no player within `DriftFreezeRadius`, not in anyone's spyglass) checks every player.
-8. **The prologue stays single-player.** The prologue director runs only in standalone play. The multiplayer map is a sandbox (assumed, §14.5):
+8. **The prologue stays single-player.** The prologue director runs only in standalone play. The multiplayer map is a sandbox (decided, §14.5):
    - Wreckfall and Tidewright, with the current, the resource nodes, the wreck, one Free Captains sloop and two AI ships.
    - Each joining player wakes on the beach.
    - There is no objective line. The wake fade, survival, building and the rest stay.
-9. **Dedicated server (assumed, §14.1).**
+9. **Dedicated server (decided, §14.1).**
    - Building a standalone dedicated-server package (`TideboundServer`) needs an engine built from source; the Launcher install can't make one.
    - Until that exists, all development and testing runs in the editor's play mode as clients with the editor running the server. That works with the Launcher engine.
    - The source engine build is task T8, with Rod's permission for the download.
-10. **Joining is by address (assumed, §14.2).** A minimal front-end:
+10. **Joining is by address (decided, §14.2).** A minimal front-end:
     - Host (listen server, for quick tests), Join (an IP:port box) and Quit.
     - The dedicated server's address and port are set on its command line. The host forwards the game's UDP port on the router.
     - No Steam or Epic Online Services in Phase 4.
@@ -146,7 +146,7 @@ Every server call checks the caller may do it before running the command.
 - **Vitals:** decay and damage on the server; the owner sees their values; death, the satchel and respawn on the server. Each player has their own lean-to respawn point.
 - **Gathering:** a hold on a resource node is timed on the server. Charges and regrowth are shared: a node one player empties is empty for everyone.
 - **Building:** placement is checked again on the server. Camp pieces are shared actors on the island.
-  - Tier 1 is per builder (assumed, §14.6): a camp counts as your tier 1 if you built its fire pit.
+  - Tier 1 is per builder (decided, §14.6): a camp counts as your tier 1 if you built its fire pit.
   - Chests are open to everyone (no locks in Phase 4).
 - **Islands:** drift and tremors on the server. Anything aboard or on the island rides the replicated transform. Flooding of camp pieces is worked out on the server.
 - **Charting:** per player. You chart what you see. A shared fleet chart is a Phase 5 idea.
@@ -263,26 +263,26 @@ New tuning lives in data, as before:
 
 ---
 
-## 14. Questions for Rod
+## 14. Decisions (Rod, 2026-12-04)
 
 1. **Dedicated server and the source engine.** A standalone dedicated server needs UE 5.8 built from source. That means linking an Epic account to GitHub, about 100+ GB on disk and a few hours of building. Development uses the editor's play mode either way.
-   - **(assumed)** Yes, in T8.
+   - **(decided)** Yes, in T8.
    - Or: Phase 4 tests with a listen server (one player hosts), and the dedicated server waits for Phase 5.
 2. **Joining.**
-   - **(assumed)** Join by IP:port with the host forwarding a port. Simplest, and no third-party accounts.
+   - **(decided)** Join by IP:port with the host forwarding a port. Simplest, and no third-party accounts.
    - Or: Steam (needs a Steamworks app; the free test app id for development).
    - Or: Epic Online Services (free; lobbies and NAT help, more setup).
 3. **PvP rules (§7).**
-   - **(assumed)** Mutual flags with timers and a combat lock.
+   - **(decided)** Mutual flags with timers and a combat lock.
    - Also to decide: should AI ships always be fair game?
    - Also to decide: should unflagged shots pass through harmlessly?
 4. **Ship ownership and crew.**
-   - **(assumed)** The owner plus a crew list the owner sets.
+   - **(decided)** The owner plus a crew list the owner sets.
    - Or: anyone can steer an unflagged ship that nobody is at.
 5. **The multiplayer map.**
-   - **(assumed)** A sandbox copy of Wreckfall with no prologue.
+   - **(decided)** A sandbox copy of Wreckfall with no prologue.
    - Or: a co-op prologue with shared objectives (more work: per-player objectives and the sinking shared).
 6. **Tier 1 with friends.**
-   - **(assumed)** Per builder.
+   - **(decided)** Per builder.
    - Or: shared per camp (anyone near counts it).
-7. **Player count for the gate.** At least 3 (Rod plus two friends) is assumed; 8 is checked under load in T9 with extra clients.
+7. **Player count for the gate.** At least 3 (Rod plus two friends) is decided; 8 is checked under load in T9 with extra clients.
