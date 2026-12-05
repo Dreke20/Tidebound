@@ -4,6 +4,7 @@
 #include "Characters/TBCharacterData.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 #define LOCTEXT_NAMESPACE "TBResourceNode"
@@ -13,12 +14,28 @@ UTBResourceNodeComponent::UTBResourceNodeComponent()
 	Verb = LOCTEXT("Gather", "Gather");
 	NodeName = LOCTEXT("Something", "it");
 	FocusRadius = 80.f;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBResourceNodeComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBResourceNodeComponent, Charges);
+	DOREPLIFETIME(UTBResourceNodeComponent, Yield); // a satchel's yield is set when it is dropped
 }
 
 void UTBResourceNodeComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	Charges = MaxCharges;
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		Charges = MaxCharges;
+	}
+}
+
+void UTBResourceNodeComponent::OnRep_Charges()
+{
+	SetOwnerShown(Charges > 0);
 }
 
 void UTBResourceNodeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

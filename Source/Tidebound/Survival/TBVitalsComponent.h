@@ -18,6 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTBDiedEvent, UTBVitalsComponent*, V
  * - Health drains while Hunger, Thirst or Warmth is empty and regenerates while all three are high. At 0 the owner
  *   dies (OnDied; ATBCharacter handles the satchel and respawn).
  * Tuning lives in UTBCharacterData. Only the authority changes vitals.
+ * Phase 4: Health, Wet and dead replicate to everyone (nameplates); Hunger, Thirst and Warmth to the owning player.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBVitalsComponent : public UActorComponent
@@ -26,6 +27,7 @@ class TIDEBOUND_API UTBVitalsComponent : public UActorComponent
 
 public:
 	UTBVitalsComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -67,7 +69,7 @@ public:
 	float GetMaxHealth() const;
 
 	UFUNCTION(BlueprintPure, Category = "Vitals")
-	bool IsWet() const { return DryLeft > 0.f; }
+	bool IsWet() const { return bWet; }
 
 	/** In the sea or awash right now (not just still damp). */
 	UFUNCTION(BlueprintPure, Category = "Vitals")
@@ -95,14 +97,33 @@ private:
 	ATBCharacter* GetCharacter() const;
 	bool Consume(bool bFood);
 
+	UPROPERTY(Replicated)
 	float Health = 100.f;
+
+	UPROPERTY(Replicated)
 	float Hunger = 100.f;
+
+	UPROPERTY(Replicated)
 	float Thirst = 100.f;
+
+	UPROPERTY(Replicated)
 	float Warmth = 100.f;
+
 	float DryLeft = 0.f;
+
+	UPROPERTY(Replicated)
+	bool bWet = false;
+
+	UPROPERTY(Replicated)
 	bool bInWater = false;
+
+	UPROPERTY(Replicated)
 	bool bDead = false;
+
+	UPROPERTY(Replicated)
 	int32 MealCount = 0;
+
+	UPROPERTY(Replicated)
 	int32 DrinkCount = 0;
 
 	float HeatWarm = 0.f;

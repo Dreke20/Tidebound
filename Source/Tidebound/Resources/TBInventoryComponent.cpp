@@ -1,9 +1,49 @@
 #include "Resources/TBInventoryComponent.h"
 #include "GameFramework/Actor.h"
+#include "Net/UnrealNetwork.h"
 
 UTBInventoryComponent::UTBInventoryComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UTBInventoryComponent, OwnerItems, COND_OwnerOnly);
+	DOREPLIFETIME(UTBInventoryComponent, PublicItems);
+}
+
+void UTBInventoryComponent::Changed()
+{
+	TArray<FTBResourceAmount> Items;
+	Items.Reserve(Counts.Num());
+	for (const TPair<TObjectPtr<UTBResourceData>, int32>& Pair : Counts)
+	{
+		FTBResourceAmount& Amount = Items.AddDefaulted_GetRef();
+		Amount.Resource = Pair.Key;
+		Amount.Count = Pair.Value;
+	}
+	(bReplicateToOwnerOnly ? OwnerItems : PublicItems) = MoveTemp(Items);
+	if (AActor* Owner = GetOwner())
+	{
+		Owner->ForceNetUpdate();
+	}
+	OnInventoryChanged.Broadcast(this);
+}
+
+void UTBInventoryComponent::OnRep_Items()
+{
+	Counts.Reset();
+	for (const FTBResourceAmount& Amount : bReplicateToOwnerOnly ? OwnerItems : PublicItems)
+	{
+		if (Amount.Resource && Amount.Count > 0)
+		{
+			Counts.Add(Amount.Resource, Amount.Count);
+		}
+	}
+	OnInventoryChanged.Broadcast(this);
 }
 
 void UTBInventoryComponent::BeginPlay()
@@ -46,7 +86,7 @@ int32 UTBInventoryComponent::Add(UTBResourceData* Resource, int32 Count)
 		return 0;
 	}
 	Counts.FindOrAdd(Resource) += Count;
-	OnInventoryChanged.Broadcast(this);
+	Changed();
 	return Count;
 }
 
@@ -66,7 +106,7 @@ bool UTBInventoryComponent::Remove(UTBResourceData* Resource, int32 Count)
 	{
 		Counts.Remove(Resource);
 	}
-	OnInventoryChanged.Broadcast(this);
+	Changed();
 	return true;
 }
 
@@ -82,7 +122,7 @@ int32 UTBInventoryComponent::TransferAll(UTBInventoryComponent* To)
 		Moved += To->Add(Pair.Key, Pair.Value);
 	}
 	Counts.Reset();
-	OnInventoryChanged.Broadcast(this);
+	Changed();
 	return Moved;
 }
 
@@ -100,6 +140,6 @@ TArray<FTBResourceAmount> UTBInventoryComponent::TakeAll()
 		Amount.Count = Pair.Value;
 	}
 	Counts.Reset();
-	OnInventoryChanged.Broadcast(this);
+	Changed();
 	return Taken;
 }

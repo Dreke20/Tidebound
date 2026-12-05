@@ -7,43 +7,38 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "HAL/IConsoleManager.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBTestCommands.h"
 #include "Tidebound.h"
 
 namespace TBChartDebug
 {
-	static void ChartAllCommand(const TArray<FString>& Args, UWorld* World)
+	static void ChartAllCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
-		UTBChartSubsystem* Chart = World ? World->GetSubsystem<UTBChartSubsystem>() : nullptr;
-		if (!Chart)
+		ATBPlayerState* PS = Player.GetPlayerState<ATBPlayerState>();
+		for (TActorIterator<ATBIsland> It(Player.GetWorld()); PS && It; ++It)
 		{
-			return;
-		}
-		for (TActorIterator<ATBIsland> It(World); It; ++It)
-		{
-			Chart->Sight(*It);
+			PS->RecordSighting(*It);
 		}
 	}
 
-	static void ChartForgetCommand(const TArray<FString>& Args, UWorld* World)
+	static void ChartForgetCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
-		if (UTBChartSubsystem* Chart = World ? World->GetSubsystem<UTBChartSubsystem>() : nullptr)
+		if (ATBPlayerState* PS = Player.GetPlayerState<ATBPlayerState>())
 		{
-			Chart->Forget();
+			PS->ForgetChart();
 		}
 	}
 
-	FAutoConsoleCommandWithWorldAndArgs CmdChartAll(
+	TBTestCommands::FAutoRegister CmdChartAll(
 		TEXT("tb.ChartAll"),
-		TEXT("Test: chart every island now, where it is."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ChartAllCommand),
-		ECVF_Cheat);
+		TEXT("Test: chart every island now, where it is (for the player who typed it)."),
+		&ChartAllCommand);
 
-	FAutoConsoleCommandWithWorldAndArgs CmdChartForget(
+	TBTestCommands::FAutoRegister CmdChartForget(
 		TEXT("tb.ChartForget"),
-		TEXT("Test: forget every charted island and the course line."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&ChartForgetCommand),
-		ECVF_Cheat);
+		TEXT("Test: forget every charted island and the course line (for the player who typed it)."),
+		&ChartForgetCommand);
 }
 
 UTBChartSubsystem* UTBChartSubsystem::Get(const UObject* WorldContextObject)
@@ -62,63 +57,124 @@ TStatId UTBChartSubsystem::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UTBChartSubsystem, STATGROUP_Tickables);
 }
 
+ATBPlayerState* UTBChartSubsystem::GetLocalPlayerState() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (const APlayerController* PC = It->Get(); PC && PC->IsLocalController())
+		{
+			return PC->GetPlayerState<ATBPlayerState>();
+		}
+	}
+	return nullptr;
+}
+
+const TArray<FTBChartEntry>& UTBChartSubsystem::GetEntries() const
+{
+	static const TArray<FTBChartEntry> None;
+	const ATBPlayerState* PS = GetLocalPlayerState();
+	return PS ? PS->GetChartEntries() : None;
+}
+
 const FTBChartEntry* UTBChartSubsystem::FindEntry(const ATBIsland* Island) const
 {
-	return Island ? Entries.FindByPredicate([Island](const FTBChartEntry& E) { return E.Island.Get() == Island; }) : nullptr;
+	const ATBPlayerState* PS = GetLocalPlayerState();
+	return PS ? PS->FindChartEntry(Island) : nullptr;
+}
+
+bool UTBChartSubsystem::HasCourse() const
+{
+	const ATBPlayerState* PS = GetLocalPlayerState();
+	return PS && PS->HasCourse();
+}
+
+FVector UTBChartSubsystem::GetCourseFrom() const
+{
+	const ATBPlayerState* PS = GetLocalPlayerState();
+	return PS ? PS->GetCourseFrom() : FVector::ZeroVector;
+}
+
+FVector UTBChartSubsystem::GetCourseTo() const
+{
+	const ATBPlayerState* PS = GetLocalPlayerState();
+	return PS ? PS->GetCourseTo() : FVector::ZeroVector;
+}
+
+void UTBChartSubsystem::MarkInSight(const ATBIsland* Island)
+{
+	if (const UWorld* World = GetWorld(); World && Island)
+	{
+		LastInSight.Add(const_cast<ATBIsland*>(Island), World->GetTimeSeconds());
+	}
 }
 
 bool UTBChartSubsystem::Sight(ATBIsland* Island)
 {
 	UWorld* World = GetWorld();
-	if (!Island || !World || World->GetNetMode() == NM_Client)
+	ATBPlayerState* PS = GetLocalPlayerState();
+	if (!Island || !World || !PS)
 	{
 		return false;
 	}
-	FVector Origin, Extent;
-	Island->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
 	const float Now = World->GetTimeSeconds();
-	LastInSight.Add(Island, Now);
-
-	FTBChartEntry* Entry = Entries.FindByPredicate([Island](const FTBChartEntry& E) { return E.Island.Get() == Island; });
-	const bool bNew = Entry == nullptr;
+	const bool bNew = !PS->FindChartEntry(Island) && !LastReported.Contains(Island);
+	if (PS->HasAuthority())
+	{
+		PS->RecordSighting(Island);
+	}
+	else
+	{
+		// Report it now if it's new, then at most every SightingReportInterval while it stays in sight.
+		const float* Last = LastReported.Find(Island);
+		if (!Last || Now - *Last >= SightingReportInterval)
+		{
+			LastReported.Add(Island, Now);
+			PS->ServerReportSighting(Island);
+		}
+	}
 	if (bNew)
 	{
-		Entry = &Entries.AddDefaulted_GetRef();
-		Entry->Island = Island;
-		Entry->Name = Island->GetDisplayName();
-		LastNewName = Entry->Name;
+		LastNewName = Island->GetDisplayName();
 		LastNewTime = Now;
-		UE_LOG(LogTidebound, Log, TEXT("Charted %s at %s"), *Entry->Name.ToString(), *Origin.ToCompactString());
 	}
-	Entry->Location = Origin;
-	Entry->HalfSize = FVector2D(Extent.X, Extent.Y);
-	Entry->SeenTime = Now;
 	return bNew;
-}
-
-void UTBChartSubsystem::Forget()
-{
-	Entries.Reset();
-	LastInSight.Reset();
-	ClearCourse();
-	SightingTarget.Reset();
-	SightingProgress = 0.f;
 }
 
 void UTBChartSubsystem::SetCourse(const FVector& From, const FVector& To)
 {
-	if (FVector::DistSquared2D(From, To) < 1.f)
+	ATBPlayerState* PS = GetLocalPlayerState();
+	if (!PS || FVector::DistSquared2D(From, To) < 1.f)
 	{
 		return;
 	}
-	CourseFrom = From;
-	CourseTo = To;
-	bHasCourse = true;
+	if (PS->HasAuthority())
+	{
+		PS->SetCourse(From, To);
+	}
+	else
+	{
+		PS->ServerSetCourse(From, To);
+	}
 }
 
 void UTBChartSubsystem::ClearCourse()
 {
-	bHasCourse = false;
+	if (ATBPlayerState* PS = GetLocalPlayerState())
+	{
+		if (PS->HasAuthority())
+		{
+			PS->ClearCourse();
+		}
+		else
+		{
+			PS->ServerClearCourse();
+		}
+	}
 }
 
 float UTBChartSubsystem::CompassBearing(const FVector& Direction)
@@ -129,7 +185,7 @@ float UTBChartSubsystem::CompassBearing(const FVector& Direction)
 
 float UTBChartSubsystem::GetCourseBearing() const
 {
-	return bHasCourse ? CompassBearing(CourseTo - CourseFrom) : 0.f;
+	return HasCourse() ? CompassBearing(GetCourseTo() - GetCourseFrom()) : 0.f;
 }
 
 bool UTBChartSubsystem::IsBeingWatched(const ATBIsland* Island) const
@@ -143,7 +199,7 @@ void UTBChartSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() == NM_Client)
+	if (!World)
 	{
 		return;
 	}
@@ -152,7 +208,7 @@ void UTBChartSubsystem::Tick(float DeltaTime)
 		if (APlayerController* PC = It->Get(); PC && PC->IsLocalController() && PC->PlayerCameraManager)
 		{
 			UpdateSighting(PC, DeltaTime);
-			break; // single player (see the class comment)
+			break; // the local player (each machine works out its own; a dedicated server has none)
 		}
 	}
 }

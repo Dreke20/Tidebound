@@ -5,17 +5,36 @@
 #include "Components/CapsuleComponent.h"
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 UTBVitalsComponent::UTBVitalsComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBVitalsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBVitalsComponent, Health);
+	DOREPLIFETIME(UTBVitalsComponent, bWet);
+	DOREPLIFETIME(UTBVitalsComponent, bDead);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, Hunger, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, Thirst, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, Warmth, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, bInWater, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, MealCount, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UTBVitalsComponent, DrinkCount, COND_OwnerOnly);
 }
 
 void UTBVitalsComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	Health = GetMaxHealth();
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		Health = GetMaxHealth(); // clients get it from the server
+	}
 }
 
 ATBCharacter* UTBVitalsComponent::GetCharacter() const
@@ -80,6 +99,7 @@ void UTBVitalsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	{
 		DryLeft = FMath::Max(0.f, DryLeft - DeltaTime * DryScale);
 	}
+	bWet = DryLeft > 0.f;
 
 	float WarmthRate = bSwimming ? -Data->SwimChill : (IsWet() ? -Data->WetChill : Data->DryWarmRecovery);
 	if (!bInWater)
@@ -178,6 +198,7 @@ void UTBVitalsComponent::ResetForRespawn()
 	Hunger = Data ? Data->RespawnHunger : 50.f;
 	Thirst = Data ? Data->RespawnThirst : 50.f;
 	DryLeft = 0.f;
+	bWet = false;
 	bInWater = false;
 	bDead = false;
 }

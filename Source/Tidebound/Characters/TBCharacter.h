@@ -18,6 +18,7 @@ class UTBClimbPointComponent;
 class UTBInventoryComponent;
 class UTBVitalsComponent;
 class UTBBuildComponent;
+class UTBBuildableData;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -118,6 +119,12 @@ public:
 	UTBVitalsComponent* GetVitals() const { return Vitals; }
 
 	/** Command: eat the best food carried. */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Client to server (Phase 4 T5): place a piece; the server checks the spot, range and cost again. */
+	UFUNCTION(Server, Reliable)
+	void ServerPlacePiece(UTBBuildableData* Buildable, FVector_NetQuantize10 Location, float Yaw);
+
 	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
 	bool Eat();
 
@@ -278,6 +285,25 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerStartClimb(UTBClimbPointComponent* Net, FVector_NetQuantize100 StartLocal, FVector_NetQuantize100 EndLocal);
 
+	/** Client to server (Phase 4 T5): eat or drink the best food or drink carried. */
+	UFUNCTION(Server, Reliable)
+	void ServerEat();
+
+	UFUNCTION(Server, Reliable)
+	void ServerDrink();
+
+	/** Client to server: the spyglass went up or down (others see it raised). */
+	UFUNCTION(Server, Reliable)
+	void ServerSetSpyglass(bool bRaise);
+
+	/** Server to the owning client: you died (close the chart, drop the build ghost and the spyglass, stop moving). */
+	UFUNCTION(Client, Reliable)
+	void ClientDied();
+
+	/** Server to the owning client: you are back (move again). */
+	UFUNCTION(Client, Reliable)
+	void ClientRespawned();
+
 	TWeakObjectPtr<UTBInteractableComponent> InteractFocus;
 	TWeakObjectPtr<UTBInteractableComponent> HoldTarget;
 	float HoldElapsed = 0.f;
@@ -288,6 +314,9 @@ private:
 	float OffShipTime = 0.f;
 
 	bool bThirdPerson = false;
+
+	/** Raised spyglass; sent to the other players (the owner has its own). */
+	UPROPERTY(Replicated)
 	bool bSpyglass = false;
 	float SpyglassAlpha = 0.f;
 	float ViewAlpha = 0.f; // 0 = first person, 1 = third person (linear; eased when applied)

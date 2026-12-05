@@ -12,6 +12,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTBInventoryChangedEvent, UTBInvento
 /**
  * Resource counts (Phase 3 spec 1.5): no slots, weight or durability. On the character, on chests (T4) and in the
  * death satchel (T3). Commands (Add, Remove, TransferAll) write on the authority only.
+ * Phase 4: the counts replicate as a list of (resource, count) pairs (a map doesn't replicate): to the owning player only
+ * on characters (bReplicateToOwnerOnly), to everyone on chests and satchels (their prompts show what is in them).
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBInventoryComponent : public UActorComponent
@@ -20,6 +22,7 @@ class TIDEBOUND_API UTBInventoryComponent : public UActorComponent
 
 public:
 	UTBInventoryComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Command (authority): add Count of Resource. Returns the number added. */
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
@@ -57,11 +60,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory")
 	TArray<FTBResourceAmount> StartingContents;
 
+	/** Send the contents only to the owning player (a character's own pockets). Set before play. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory")
+	bool bReplicateToOwnerOnly = false;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	bool CanWrite() const;
+
+	/** Server: copy Counts into the replicated list and tell listeners. */
+	void Changed();
+
+	/** Client: rebuild Counts from the replicated list. */
+	UFUNCTION()
+	void OnRep_Items();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Items)
+	TArray<FTBResourceAmount> OwnerItems;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Items)
+	TArray<FTBResourceAmount> PublicItems;
 
 	/** Only counts above zero are kept. */
 	UPROPERTY(VisibleInstanceOnly, Category = "Inventory")

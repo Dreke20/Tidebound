@@ -1,4 +1,5 @@
 #include "Building/TBCampPieces.h"
+#include "Net/UnrealNetwork.h"
 #include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterData.h"
 #include "Components/PointLightComponent.h"
@@ -256,6 +257,12 @@ ATBRainCatcher::ATBRainCatcher()
 	TakeWaterUse->SetupAttachment(Mesh);
 	TakeWaterUse->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
 	TakeWaterUse->Action = ETBCampAction::TakeWater;
+}
+
+void ATBRainCatcher::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ATBRainCatcher, Stored);
 }
 
 void ATBRainCatcher::BeginPlay()

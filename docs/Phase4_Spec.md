@@ -220,7 +220,7 @@ New tuning lives in data, as before:
   - hits, leaks, flooding, repair, sinking and respawn;
   - effects from events;
   - AI fire back at the nearest player ship.
-- [ ] T5 Survival and world over the network:
+- [x] T5 Survival and world over the network (done 2026-12-05; see the T5 notes below):
   - inventory, vitals, death and the satchel;
   - gathering, building and camp pieces;
   - island drift and tremors, anchors and the capstan;
@@ -244,6 +244,25 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T5 notes (2026-12-05):**
+- **Inventory:** replicates as a list of (resource, count) pairs. Characters send it to their own player only (`bReplicateToOwnerOnly`); chests and satchels send it to everyone, so their prompts show what is inside.
+- **Vitals:** decay, damage and death run on the server. Health, Wet and dead go to everyone; Hunger, Thirst, Warmth and in-the-water go to the owner. Eat and Drink are server calls (`ServerEat`, `ServerDrink`).
+- **Death:** the server drops the satchel, which everyone sees with its contents (a satchel at sea floats on every machine). The fade goes through `ClientSetCameraFade`. `ClientDied` and `ClientRespawned` close the chart, drop the ghost and the spyglass, and stop and restart the owner's movement. Each player keeps their own lean-to respawn point.
+- **Gathering:** the hold is timed on the server, as in T3. A node's charges and yield replicate, so a node one player empties is empty, hidden and without collision for everyone.
+- **Building:** the ghost stays local. Placing sends `ServerPlacePiece`, and the server checks the spot, range and cost again. Camp pieces are replicated actors attached to their island; the rain catcher's water and the chest's contents replicate. Tier 1 is per builder: `FindTier1Camp` takes the builder, and only a fire pit they built counts.
+- **Islands:** replicated and always relevant. Each drift step or tremor is pushed at once (`ForceNetUpdate`), the tremor rumble plays on every machine, and everything attached or standing on the island follows. Drift still freezes while any player is near or has the island in sight.
+- **Anchors and the capstan:** already replicated in T2. The stowed-anchor mesh (added with the 3D models) hides while anchored on every machine.
+- **Chart:** per player, in `ATBPlayerState` (sent to its player only). Each client works out its own sightings, unaided or through the spyglass, and reports them (`ServerReportSighting`, at most once a second per island; the server checks the island is within sight range plus `SightingReportSlack`). The server charts the island where it is then. The course line is a server call too. `tb.ChartAll` and `tb.ChartForget` now run on the server for the player who typed them. Marker ages use the synced clock.
+- **Spyglass:** `ServerSetSpyglass`, so other players see it raised (for T6 nameplates). Islands in anyone's spyglass don't drift.
+- **Tested** with a dedicated server and 2 clients at 50 ms each way and 1% loss on `L_Wreckfall_MP`. Every action below was typed on one client, and its result checked on the server and both clients:
+  - give and eat or drink: the owner saw the new counts and vitals, and the other client saw neither;
+  - hold-gather a driftwood node to empty: 3 charges, +6 wood, and the node vanished everywhere;
+  - place a fire pit and a chest: both were built and attached to Wreckfall everywhere; chest contents showed on both clients;
+  - die: the satchel showed everywhere with 8 wood and 1 raw food, the other client saw the death, and the owner respawned ashore walking, with no corrections;
+  - a drift step and a tremor: island positions matched on every machine;
+  - each player's own chart had Wreckfall, charted through the server.
+  - Standalone play (give, vitals, ChartAll) is unchanged.
 
 **T4 notes (2026-12-05):**
 - **Firing:** `ServerFireSide(side, elevation)` on the ship. The aim and elevation stay on the helmsman's machine and go with the shot; the server checks it is the helmsman and the side is loaded. Repair is `ServerRepairWorstLeak`. The controller calls `RequestFireSide` / `RequestRepairWorstLeak`, which run at once on the server.
@@ -295,7 +314,7 @@ New tuning lives in data, as before:
   - At ~100 ms round trip and 1% loss, each client showed every moving ship within 1 cm of the server's position 0.1 s earlier (median 0.3 cm).
   - At ~200 ms round trip and 3% loss, the same.
   - Standalone sailing is unchanged.
-- **Not yet replicated:** firing, aiming, repairs and the hull's HP and leaks (T4); vitals on the HUD (T5).
+- **Not yet replicated:** firing, aiming, repairs and the hull's HP and leaks (T4, done); vitals on the HUD (T5, done).
 
 **T1 notes (2026-12-04):**
 - The 12 player-0 uses are gone:

@@ -73,6 +73,11 @@ ATBIsland::ATBIsland()
 	Ground->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	Ground->SetCanEverAffectNavigation(false);
 	Ground->CanCharacterStepUpOn = ECB_Yes;
+
+	bReplicates = true;
+	bAlwaysRelevant = true; // few and huge; the spyglass sights them from far off
+	SetReplicatingMovement(true);
+	SetNetUpdateFrequency(1.f); // it only moves in steps, and each step forces an update
 }
 
 void ATBIsland::BeginPlay()
@@ -196,10 +201,7 @@ float ATBIsland::Tremor(float DepthCm)
 			PC->ClientStartCameraShake(IslandData->TremorShake, IslandData->TremorShakeScale);
 		}
 	}
-	if (IslandData->TremorSound)
-	{
-		UGameplayStatics::PlaySoundAtLocation(this, IslandData->TremorSound, GetActorLocation());
-	}
+	MulticastTremorSound();
 	if (bLogSteps)
 	{
 		UE_LOG(LogTidebound, Log, TEXT("%s: tremor, sank %.0f cm (%.0f cm in all)"), *GetName(), Drop, SunkDepth);
@@ -207,11 +209,20 @@ float ATBIsland::Tremor(float DepthCm)
 	return Drop;
 }
 
+void ATBIsland::MulticastTremorSound_Implementation()
+{
+	if (IslandData && IslandData->TremorSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, IslandData->TremorSound, GetActorLocation());
+	}
+}
+
 void ATBIsland::Step(const FVector& Offset)
 {
 	// No sweep: the island goes where the sea takes it. Characters standing on it follow it as their movement base;
 	// attached camp pieces and props move with the root.
 	SetActorLocation(GetActorLocation() + Offset, /*bSweep*/ false, nullptr, ETeleportType::None);
+	ForceNetUpdate();
 
 	// Ships anchored off it keep their place on the rode: a drift step takes them along, so the island can't land on a
 	// hull and the rode doesn't have to haul the ship back across the step. A tremor (straight down) leaves them afloat.

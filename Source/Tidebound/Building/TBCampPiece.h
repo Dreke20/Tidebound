@@ -10,6 +10,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UTBBuildableData;
 class ATBCharacter;
+class APawn;
 
 /** What a piece counts as for the camp tier (Phase 3 spec 5). */
 UENUM(BlueprintType)
@@ -77,8 +78,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camp")
 	bool IsFlooded() const;
 
-	/** True when a fire pit has a lean-to, chest and rain catcher within its CampRadius (tier 1). OutCentre = that fire pit. */
-	static bool FindTier1Camp(const UWorld* World, FVector* OutCentre = nullptr);
+	/**
+	 * True when a fire pit has a lean-to, chest and rain catcher within its CampRadius (tier 1). OutCentre = that fire pit.
+	 * Builder: only a fire pit that pawn built counts (Phase 4: tier 1 is per builder); null = any fire pit.
+	 */
+	static bool FindTier1Camp(const UWorld* World, FVector* OutCentre = nullptr, const APawn* Builder = nullptr);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -104,7 +110,7 @@ protected:
 	/** Characters within Radius of Point (warmth from the fire and the lean-to). */
 	void GetCharactersNear(const FVector& Point, float Radius, TArray<ATBCharacter*>& Out) const;
 
-	UPROPERTY(Transient)
+	UPROPERTY(Transient, Replicated)
 	TObjectPtr<UTBBuildableData> Buildable;
 
 private:

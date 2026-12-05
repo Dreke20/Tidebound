@@ -6,6 +6,7 @@
 
 class ATBIsland;
 class APlayerController;
+class ATBPlayerState;
 
 /** One charted island, as it was when last seen. */
 USTRUCT(BlueprintType)
@@ -39,8 +40,10 @@ struct FTBChartEntry
  *   through the spyglass (on foot, zoomed), one within SpyglassRange held near the centre of view for SightTime.
  *   Sighting again moves the marker to where the island is now.
  * - North is world +X, east +Y (the editor's top view). Bearings are compass degrees: 0 north, 90 east.
- * - Phase 3 is single player: the chart is the world's, not per player (Phase 4 moves it to the player state).
- * Console: tb.ChartAll (chart every island now), tb.ChartForget.
+ * - Phase 4: the chart is per player and lives in the local player's ATBPlayerState. This subsystem works out the local
+ *   player's sightings, reports them to the server (which charts the island where it is then) and reads the chart back.
+ *   On the server it also remembers which islands anyone has in sight, so they don't drift while watched.
+ * Console: tb.ChartAll (chart every island now), tb.ChartForget (both run on the server for the player who typed them).
  */
 UCLASS()
 class TIDEBOUND_API UTBChartSubsystem : public UTickableWorldSubsystem
@@ -53,14 +56,14 @@ public:
 
 	static UTBChartSubsystem* Get(const UObject* WorldContextObject);
 
-	// ---- Commands (authority) ----
+	// ---- Commands (the local player) ----
 
-	/** Chart Island where it is now (or update its marker). Returns true if it was not charted before. */
+	/** The local player sights Island: chart it where it is now (or update its marker). True if it was not charted before. */
 	UFUNCTION(BlueprintCallable, Category = "Chart")
 	bool Sight(ATBIsland* Island);
 
-	/** Forget everything charted (tb.ChartForget). */
-	void Forget();
+	/** Server: someone has Island in sight now (it holds still for SeenRecentlyTime). */
+	void MarkInSight(const ATBIsland* Island);
 
 	/** The player's course line, from one point to another (world; Z ignored). */
 	UFUNCTION(BlueprintCallable, Category = "Chart")
@@ -69,9 +72,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Chart")
 	void ClearCourse();
 
-	// ---- State ----
+	// ---- State (the local player's chart) ----
 
-	const TArray<FTBChartEntry>& GetEntries() const { return Entries; }
+	const TArray<FTBChartEntry>& GetEntries() const;
 	const FTBChartEntry* FindEntry(const ATBIsland* Island) const;
 
 	UFUNCTION(BlueprintPure, Category = "Chart")
@@ -81,10 +84,10 @@ public:
 	bool IsBeingWatched(const ATBIsland* Island) const;
 
 	UFUNCTION(BlueprintPure, Category = "Chart")
-	bool HasCourse() const { return bHasCourse; }
+	bool HasCourse() const;
 
-	FVector GetCourseFrom() const { return CourseFrom; }
-	FVector GetCourseTo() const { return CourseTo; }
+	FVector GetCourseFrom() const;
+	FVector GetCourseTo() const;
 
 	/** Compass bearing of the course line, 0..360 (0 = north). */
 	UFUNCTION(BlueprintPure, Category = "Chart")
@@ -104,18 +107,20 @@ public:
 	/** An island counts as watched for this long after it was last in sight. */
 	float SeenRecentlyTime = 2.f;
 
+	/** A client reports an island it keeps in sight at most this often (s). */
+	float SightingReportInterval = 1.f;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
 	void UpdateSighting(APlayerController* PC, float DeltaTime);
 
-	TArray<FTBChartEntry> Entries;
-	TMap<TWeakObjectPtr<ATBIsland>, float> LastInSight; // world time
+	/** The local player's state (null on a dedicated server, or before it has replicated). */
+	ATBPlayerState* GetLocalPlayerState() const;
 
-	bool bHasCourse = false;
-	FVector CourseFrom = FVector::ZeroVector;
-	FVector CourseTo = FVector::ZeroVector;
+	TMap<TWeakObjectPtr<ATBIsland>, float> LastInSight; // world time (server: anyone's sighting)
+	TMap<TWeakObjectPtr<ATBIsland>, float> LastReported; // world time (client: last report sent)
 
 	TWeakObjectPtr<ATBIsland> SightingTarget;
 	float SightingProgress = 0.f;

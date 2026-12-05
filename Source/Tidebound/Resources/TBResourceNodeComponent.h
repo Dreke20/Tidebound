@@ -25,6 +25,7 @@ class TIDEBOUND_API UTBResourceNodeComponent : public UTBInteractableComponent
 
 public:
 	UTBResourceNodeComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual bool CanInteract(const ATBCharacter* Character) const override;
 	virtual FText GetPrompt(const ATBCharacter* Character) const override;
@@ -47,7 +48,7 @@ public:
 	FTBGatheredEvent OnGathered;
 
 	/** Given per gather. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Resource Node")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Resource Node")
 	TArray<FTBResourceAmount> Yield;
 
 	/** Prompt verb: "Gather", "Salvage", "Pick", "Open". */
@@ -81,6 +82,11 @@ private:
 	void Regrow();
 	void SetOwnerShown(bool bShown);
 
+	/** Client: show or hide the node as its charges come and go (hidden replicates; collision doesn't). */
+	UFUNCTION()
+	void OnRep_Charges();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Charges)
 	int32 Charges = 0;
 	bool bEverGathered = false;
 	FTimerHandle RegrowTimer;

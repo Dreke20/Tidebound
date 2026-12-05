@@ -1,5 +1,6 @@
 #include "UI/TBChartWidget.h"
 #include "World/TBChartSubsystem.h"
+#include "Core/TBGameState.h"
 #include "World/TBCurrentManager.h"
 #include "World/TBIsland.h"
 #include "Characters/TBCharacter.h"
@@ -140,7 +141,7 @@ int32 UTBChartWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Allot
 	const FSlateFontInfo Bold = FCoreStyle::GetDefaultFontStyle("Bold", FontSize);
 	const FSlateFontInfo TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", TitleFontSize);
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-	const float Now = World->GetTimeSeconds();
+	const float Now = static_cast<float>(ATBGameState::GetSyncedTime(World)); // entries carry the server's time
 
 	auto Box = [&](const FVector2f& Pos, const FVector2f& Size, const FLinearColor& Col, int32 L)
 	{

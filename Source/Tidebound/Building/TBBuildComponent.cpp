@@ -110,6 +110,17 @@ bool UTBBuildComponent::ConfirmPlace()
 	{
 		return false;
 	}
+	ATBCharacter* Character = GetCharacter();
+	if (Character && !Character->HasAuthority())
+	{
+		// Phase 4: the server checks the spot, range and cost again and builds it; the ghost stays ours.
+		Character->ServerPlacePiece(GetSelected(), GhostLocation, GhostWorldYaw);
+		if (bExitAfterPlace)
+		{
+			CancelBuild();
+		}
+		return true;
+	}
 	const AActor* Piece = PlacePiece(GetSelected(), GhostLocation, GhostWorldYaw);
 	if (Piece && bExitAfterPlace)
 	{
@@ -175,7 +186,8 @@ AActor* UTBBuildComponent::PlacePiece(UTBBuildableData* Buildable, FVector Locat
 
 void UTBBuildComponent::CheckCamp()
 {
-	if (!bCampEstablished && ATBCampPiece::FindTier1Camp(GetWorld()))
+	// Tier 1 is per builder (Phase 4): a camp counts as yours if you built its fire pit.
+	if (!bCampEstablished && ATBCampPiece::FindTier1Camp(GetWorld(), nullptr, GetCharacter()))
 	{
 		bCampEstablished = true;
 		CampEstablishedTime = GetWorld()->GetTimeSeconds();

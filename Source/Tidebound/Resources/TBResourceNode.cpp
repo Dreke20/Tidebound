@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
+#include "Net/UnrealNetwork.h"
 
 ATBResourceNode::ATBResourceNode()
 {
@@ -18,10 +19,28 @@ ATBResourceNode::ATBResourceNode()
 	Node = CreateDefaultSubobject<UTBResourceNodeComponent>(TEXT("Node"));
 	Node->SetupAttachment(Mesh);
 	Node->SetRelativeLocation(FVector(0.f, 0.f, 30.f));
+
+	bReplicates = true;
+	SetReplicatingMovement(false); // attached to its island, or floating on the same waves everywhere
+}
+
+void ATBResourceNode::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ATBResourceNode, bFloating);
+}
+
+void ATBResourceNode::OnRep_Floating()
+{
+	if (bFloating)
+	{
+		StartFloating();
+	}
 }
 
 void ATBResourceNode::StartFloating()
 {
+	bFloating = true;
 	FloatBody = TBWater::FindOceanBody(GetWorld());
 	SetActorTickEnabled(FloatBody.IsValid());
 }

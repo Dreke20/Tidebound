@@ -8,6 +8,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 ATBCampPiece::ATBCampPiece()
@@ -18,6 +20,16 @@ ATBCampPiece::ATBCampPiece()
 	SetRootComponent(Mesh);
 	Mesh->SetMobility(EComponentMobility::Movable); // rides its island
 	Mesh->SetCanEverAffectNavigation(false);
+
+	// Phase 4: placed pieces are shared; they ride their island through the replicated attachment.
+	bReplicates = true;
+	SetReplicatingMovement(false);
+}
+
+void ATBCampPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATBCampPiece, Buildable, COND_InitialOnly);
 }
 
 void ATBCampPiece::BeginPlay()
@@ -37,6 +49,7 @@ float ATBCampPiece::GetFootprintRadius() const
 void ATBCampPiece::SetGhost(UMaterialInterface* GhostMaterial)
 {
 	bGhost = true;
+	SetReplicates(false); // the ghost is the builder's own
 	GhostMaterialBase = GhostMaterial;
 	ApplyGhost(); // native components now; OnConstruction catches the Blueprint's
 }
@@ -129,7 +142,7 @@ void ATBCampPiece::GetCharactersNear(const FVector& Point, float Radius, TArray<
 	}
 }
 
-bool ATBCampPiece::FindTier1Camp(const UWorld* World, FVector* OutCentre)
+bool ATBCampPiece::FindTier1Camp(const UWorld* World, FVector* OutCentre, const APawn* Builder)
 {
 	if (!World)
 	{
@@ -137,7 +150,7 @@ bool ATBCampPiece::FindTier1Camp(const UWorld* World, FVector* OutCentre)
 	}
 	for (TActorIterator<ATBFirePit> Fire(World); Fire; ++Fire)
 	{
-		if (Fire->IsGhost() || Fire->IsFlooded())
+		if (Fire->IsGhost() || Fire->IsFlooded() || (Builder && Fire->GetInstigator() != Builder))
 		{
 			continue;
 		}

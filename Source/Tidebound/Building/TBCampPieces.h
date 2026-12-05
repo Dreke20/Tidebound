@@ -135,6 +135,7 @@ class TIDEBOUND_API ATBRainCatcher : public ATBCampPiece
 
 public:
 	ATBRainCatcher();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	int32 GetStored() const { return Stored; }
 
@@ -162,6 +163,7 @@ protected:
 private:
 	void Collect();
 
+	UPROPERTY(Replicated)
 	int32 Stored = 0;
 	FTimerHandle CollectTimer;
 };

@@ -33,6 +33,7 @@ PRAGMA_DISABLE_DEPRECATION_WARNINGS
 PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "HAL/IConsoleManager.h"
 #include "Core/TBTestCommands.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 namespace TBCharacterDebug
@@ -153,8 +154,15 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	Inventory = CreateDefaultSubobject<UTBInventoryComponent>(TEXT("Inventory"));
+	Inventory->bReplicateToOwnerOnly = true;
 	Vitals = CreateDefaultSubobject<UTBVitalsComponent>(TEXT("Vitals"));
 	Build = CreateDefaultSubobject<UTBBuildComponent>(TEXT("Build"));
+}
+
+void ATBCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATBCharacter, bSpyglass, COND_SkipOwner);
 }
 
 UTBCharacterMovementComponent* ATBCharacter::GetTBMovement() const
@@ -543,12 +551,66 @@ void ATBCharacter::PlaceOnLand(const FVector& Location, float Yaw)
 
 bool ATBCharacter::Eat()
 {
-	return HasAuthority() && Vitals && Vitals->Eat();
+	if (!HasAuthority())
+	{
+		ServerEat();
+		return true; // the server decides
+	}
+	return Vitals && Vitals->Eat();
 }
 
 bool ATBCharacter::Drink()
 {
-	return HasAuthority() && Vitals && Vitals->Drink();
+	if (!HasAuthority())
+	{
+		ServerDrink();
+		return true;
+	}
+	return Vitals && Vitals->Drink();
+}
+
+void ATBCharacter::ServerEat_Implementation()
+{
+	Eat();
+}
+
+void ATBCharacter::ServerDrink_Implementation()
+{
+	Drink();
+}
+
+void ATBCharacter::ServerPlacePiece_Implementation(UTBBuildableData* Buildable, FVector_NetQuantize10 Location, float Yaw)
+{
+	if (!IsDead() && Build)
+	{
+		Build->PlacePiece(Buildable, Location, Yaw); // checks the spot, range and cost again
+	}
+}
+
+void ATBCharacter::ServerSetSpyglass_Implementation(bool bRaise)
+{
+	SetSpyglass(bRaise);
+}
+
+void ATBCharacter::ClientDied_Implementation()
+{
+	Build->CancelBuild();
+	bSpyglass = false;
+	HoldTarget.Reset();
+	if (ATBShipPlayerController* PC = Cast<ATBShipPlayerController>(Controller))
+	{
+		PC->SetChartOpen(false); // dying with the chart open (at the helm) would leave it over the fade
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+}
+
+void ATBCharacter::ClientRespawned_Implementation()
+{
+	if (GetCharacterMovement()->MovementMode == MOVE_None)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Falling); // the server's correction puts us where it placed us
+	}
 }
 
 bool ATBCharacter::IsDead() const
@@ -570,19 +632,17 @@ void ATBCharacter::HandleDied(UTBVitalsComponent* DeadVitals)
 			Helm->LeaveHelm(/*bBlendView*/ false); // the player is possessing the ship: give them the character back
 		}
 	}
-	if (ATBShipPlayerController* PC = Cast<ATBShipPlayerController>(Controller))
-	{
-		PC->SetChartOpen(false); // dying with the chart open (at the helm) would leave it over the fade
-	}
 	HoldTarget.Reset();
+	bSpyglass = false;
 	DropSatchel();
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
+	ClientDied(); // the owning player's side (runs here for a local player)
 
 	const float Fade = CharacterData ? CharacterData->DeathFadeTime : 1.f;
-	if (const APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->PlayerCameraManager)
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
 	{
-		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, Fade, FLinearColor::Black, /*bShouldFadeAudio*/ false, /*bHoldWhenFinished*/ true);
+		PC->ClientSetCameraFade(true, FColor::Black, FVector2D(0.f, 1.f), Fade, /*bFadeAudio*/ false, /*bHoldWhenFinished*/ true);
 	}
 	GetWorldTimerManager().SetTimer(RespawnTimer, this, &ATBCharacter::Respawn, FMath::Max(Fade, CharacterData ? CharacterData->RespawnDelay : 2.5f), false);
 }
@@ -654,10 +714,11 @@ void ATBCharacter::Respawn()
 		GetCharacterMovement()->SetMovementMode(MOVE_Falling); // nowhere to go: get up where you fell
 	}
 	Vitals->ResetForRespawn();
+	ClientRespawned();
 	const float Fade = CharacterData ? CharacterData->DeathFadeTime : 1.f;
-	if (const APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->PlayerCameraManager)
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
 	{
-		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, Fade, FLinearColor::Black);
+		PC->ClientSetCameraFade(true, FColor::Black, FVector2D(1.f, 0.f), Fade);
 	}
 	UE_LOG(LogTidebound, Log, TEXT("%s respawned"), *GetName());
 }
@@ -1006,7 +1067,13 @@ void ATBCharacter::MoveInput(FVector2D Input)
 
 void ATBCharacter::SetSpyglass(bool bRaise)
 {
-	bSpyglass = bRaise && !IsDead() && !(Build && Build->IsBuilding());
+	const bool bWas = bSpyglass;
+	// The server doesn't know a remote player's build mode (the ghost is theirs), so only the owner checks it.
+	bSpyglass = bRaise && !IsDead() && !(IsLocallyControlled() && Build && Build->IsBuilding());
+	if (bSpyglass != bWas && IsLocallyControlled() && !HasAuthority())
+	{
+		ServerSetSpyglass(bSpyglass);
+	}
 }
 
 void ATBCharacter::LookInput(FVector2D Input)

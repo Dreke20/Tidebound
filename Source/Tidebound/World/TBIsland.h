@@ -15,6 +15,8 @@ class UTBIslandData;
  *   DriftStepInterval. Sinking (bSinks): a tremor every TremorInterval drops it SinkStep, with a camera shake and a rumble.
  * Ground is the root mesh; the Blueprint (BP_Island_*) adds more meshes under it. Only the authority moves islands.
  * Console: tb.SinkStep [cm], tb.DriftStep [steps].
+ * Phase 4: islands move only on the server; each step is sent at once as replicated movement (always relevant), and
+ * everything attached to the island, or standing on it, follows it on every machine. The tremor's rumble plays everywhere.
  */
 UCLASS()
 class TIDEBOUND_API ATBIsland : public AActor
@@ -78,6 +80,10 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Ground;
 
 private:
+	/** The tremor's rumble, on every machine. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastTremorSound();
+
 	/** Move by Offset without a sweep (an island goes where the sea takes it); attached pieces and riders follow. */
 	void Step(const FVector& Offset);
 
