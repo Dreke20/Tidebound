@@ -1,0 +1,288 @@
+# Phase 4 spec: Multiplayer test
+
+> **Draft (2026-12-04), not approved yet.** Don't start any task until Rod passes the Phase 3 gate and approves this spec. The questions only Rod can answer are in §14; the draft assumes the recommended answer for each, marked **(assumed)**.
+
+**Goal:** 2–8 players in one world on a server they connect to, doing everything Phases 1–3 do:
+- sail, aim and fire broadsides;
+- walk moving decks, swim, climb, grapple and board;
+- survive, gather, build, anchor and chart.
+
+Player-versus-player fighting happens only between players who have both raised their flag.
+
+**Gate:** Rod and at least two friends, each on their own PC over the internet, play a 30-minute session on a dedicated server. They must:
+- sail separate ships, then crew one ship together (one steers, others walk the deck and fire);
+- board each other's ships while flagged, and be unable to hurt each other while unflagged;
+- feel that steering, walking a moving deck and firing are responsive at their real ping;
+- see no rubber-banding, ships jumping, or players falling through decks.
+
+It must be solid enough to build the MMO layers (Phase 5) on.
+
+**Out of scope:**
+- save games and persistence (a session lasts while the server runs);
+- accounts, a login and matchmaking;
+- a server browser beyond "join by address";
+- anti-cheat beyond server-side validation of commands;
+- many shards, seamless travel and hosting services;
+- economy, ports, guilds and seasons;
+- crew NPCs, melee and hand weapons;
+- voice chat;
+- final art.
+
+Note ideas in `docs/Phase4_Ideas.md` and don't build them.
+
+**Unchanged:**
+- Ships stay kinematic.
+- Every gameplay system from Phases 1–3 keeps its rules and tuning.
+- Phase 4 makes them work for more than one player; it doesn't redesign them.
+- The single-player maps (`L_SailTest`, `L_Wreckfall` with its prologue) must still work in standalone play.
+
+---
+
+## 1. Key design decisions
+
+1. **Server-authoritative, as planned since Phase 1.** Only the server writes game state. Every input already goes through a command on a component (`SetSailLevel`, `SetRudder`, `FireSide`, `PlacePiece`, `LetGoAnchor`, ...). Phase 4 gives each command a server call from the owning client. The server checks it is allowed (range, ownership, flags, cost), runs the command, and replicates the result.
+2. **Ships: server simulates, clients smooth.**
+   - The server runs `UTBShipMovementComponent` exactly as now.
+   - Clients don't run the integrator. They receive a compact ship state at a fixed rate and interpolate it with a short buffer (`ShipNetInterpDelay`, about 100 ms). The state is location, yaw, forward and sideways speed, sail level, rudder, anchor and grounding.
+   - Waves are a function of time, so pitch, roll and heave are computed on each client from the synced server time and the same wave sampling. Only the ship's position on the sea is replicated, which keeps the bandwidth small.
+   - The helmsman doesn't get client-side prediction. Sails and rudder already take time to answer, so about 100 ms of round trip is hidden inside the ship's own lag. If T2 shows it isn't hidden, predict the helmsman's own ship (§13).
+3. **Characters use Unreal's character movement replication.** It predicts the local player and corrects from the server, and it replicates movement relative to a moving base. Ships (and islands) are the base. The base's transform on each client comes from the smoothed ship state, so the deck a client stands on is the same deck its prediction uses. This is the biggest risk in the phase. It gets its own checkpoint (CP1) before anything else is built on it.
+4. **Per-player state moves to the player state.** A new `ATBPlayerState` holds:
+   - the PvP flag;
+   - the chart (islands seen and course; it is per player now);
+   - display name and colour.
+
+   The home ship and respawn point stay on the character, replicated to its owner.
+5. **Mutual-flag PvP (assumed, §14.3).** Each player raises or lowers a flag. Harm between two players needs both flags raised. Harm here means:
+   - cannon damage to a ship someone else owns or stands on;
+   - grappling and boarding another player's ship;
+   - taking its helm.
+
+   AI ships are always fair game. Your own crew can't hurt you. The flag takes `FlagRaiseTime` (10 s) to raise and `FlagLowerTime` (60 s) to lower, and can't be lowered within `FlagCombatLock` (60 s) of harming or being harmed. That stops dropping the flag mid-fight.
+6. **Ships have an owner.**
+   - A ship you build (the raft), or take by its helm from an AI, is yours. Its owner is a player id on the ship (`OwnerPlayer`).
+   - Any player may walk aboard. Only the owner, or players the owner has added as crew, may take the helm.
+   - The exception is a flagged-PvP capture: both flagged, and nobody at the helm.
+   - Crew is a simple per-ship list. The owner adds crew by looking at a player and pressing a key (assumed, §14.4).
+7. **Islands move only on the server.** Drift steps and tremors are replicated transforms. "Unwatched" (no player within `DriftFreezeRadius`, not in anyone's spyglass) checks every player.
+8. **The prologue stays single-player.** The prologue director runs only in standalone play. The multiplayer map is a sandbox (assumed, §14.5):
+   - Wreckfall and Tidewright, with the current, the resource nodes, the wreck, one Free Captains sloop and two AI ships.
+   - Each joining player wakes on the beach.
+   - There is no objective line. The wake fade, survival, building and the rest stay.
+9. **Dedicated server (assumed, §14.1).**
+   - Building a standalone dedicated-server package (`TideboundServer`) needs an engine built from source; the Launcher install can't make one.
+   - Until that exists, all development and testing runs in the editor's play mode as clients with the editor running the server. That works with the Launcher engine.
+   - The source engine build is task T8, with Rod's permission for the download.
+10. **Joining is by address (assumed, §14.2).** A minimal front-end:
+    - Host (listen server, for quick tests), Join (an IP:port box) and Quit.
+    - The dedicated server's address and port are set on its command line. The host forwards the game's UDP port on the router.
+    - No Steam or Epic Online Services in Phase 4.
+
+---
+
+## 2. Architecture (new and changed classes)
+
+| Class | Type | Responsibility |
+|---|---|---|
+| `ATBPlayerState` | `APlayerState` | PvP flag state and timers, chart (seen islands, course), display name and colour. Replicated to all (the flag) or the owner (the chart). |
+| `ATBGameMode` (changed) | | Multiplayer start: each joining player wakes on the beach (`bStartOnBeach`). Player spawn points spread along the beach. No prologue unless `PrologueData` is set and the net mode is standalone. |
+| `ATBGameState` | `AGameStateBase` | Replicated wind and current state (direction, strength and noise seed) and server time, so clients sample the same wind, current and waves. |
+| `ATBShip` (changed) | | Replicates: owner, crew list, helmsman, ship state for smoothing, hull HP, flooding, leaks (for the HUD), sinking state. Server calls for the helm commands. |
+| `UTBShipMovementComponent` (changed) | | Server: integrates as now and writes the replicated state. Client: interpolates the state buffer, computes wave pose locally, never sweeps. `ShipNetInterpDelay`, `ShipNetSendRate`. |
+| `UTBShipNetState` (struct) | | Packed ship state: location (cm, quantised), yaw, forward/side speed, sail, rudder, flags (anchored, aground, sinking). |
+| `ATBCharacter` (changed) | | Server calls for interact (begin/end hold), eat, drink, spyglass sighting, build placement. Replicated vitals and inventory to the owner; health and Wet to all (for nameplates). |
+| `ATBShipPlayerController` (changed) | | All "first player controller" uses go (they become "this controller" or "each player"). Client-side widgets, local input only. Server calls for console test commands. |
+| `UTBInteractableComponent` (changed) | | The client picks focus as now. The server re-checks range and use on `ServerBeginInteract` / `ServerEndInteract` and times holds itself. |
+| `UTBInventoryComponent` (changed) | | Replicated as an array of (resource, count) pairs (a map doesn't replicate). The owner only for characters; everyone nearby for chests (the prompt shows the contents). |
+| `UTBVitalsComponent` (changed) | | Decay and damage on the server; values to the owner; Wet and dead to all. |
+| `UTBBuildComponent` (changed) | | The ghost is local only. `PlacePiece` becomes a server call, checked again on the server. |
+| `ATBCampPiece`, `ATBResourceNode`, satchel (changed) | | Replicated actors (attached to their island). Charges, stored water, chest inventory and flooded state replicated. |
+| `UTBAnchorComponent`, `UTBCapstanComponent` (changed) | | Anchor state, rode, island-relative anchor point and weigh progress replicated. |
+| `UTBBroadsideComponent` (changed) | | Aim is local, sent as elevation with `ServerFireSide`. Reload state replicated to the owner and crew. |
+| `ATBCannonball` (changed) | | Spawned on the server; the start position and velocity are replicated once and each client flies it itself (it's ballistic). Hits and damage only on the server. |
+| `UTBChartSubsystem` (changed) | | Per player: each player's sightings and course live in their `ATBPlayerState`. The subsystem works out sightings for the local player and reports new ones to the server. |
+| `ATBIsland` (changed) | | Replicated movement (drift steps, tremors). The camera shake goes through each nearby player's `ClientStartCameraShake` (already). |
+| `ATBShipAIController` (changed) | | Fire back picks the nearest player ship in arc (not "player 0"). Server only. |
+| `UTBFrontEndWidget` (`WBP_FrontEnd`) + `L_FrontEnd` | | Host / Join (IP:port) / Quit. KF14 parchment style. |
+| `TideboundServer` target | `Source/TideboundServer.Target.cs` | The dedicated server build (T8, needs the source engine). |
+
+Commands now have a server call:
+- **ship:** `SetSailLevel`, `StepSail`, `SetRudder`, `FireSide` (+ elevation), `LetGoAnchor`, `AddWeighProgress`;
+- **character:** `BeginInteract`, `EndInteract`, `Eat`, `Drink`, `SetSpyglass` (for the others' view), `PlacePiece`;
+- **PvP and crew:** `RaiseFlag`, `LowerFlag`, `AddCrew`, `RemoveCrew`;
+- **chart:** `ReportSighting`, `SetCourse`.
+
+Every server call checks the caller may do it before running the command.
+
+---
+
+## 3. Ships over the network
+
+- **Send:** the server writes `UTBShipNetState` each tick and replicates it at `ShipNetSendRate` (20 Hz to start). Relevancy: ships stay relevant to `ShipNetCullDistance` (3 km). That's the spyglass range, so a distant sail can be sighted and charted.
+- **Receive:** clients keep a short buffer and show the ship `ShipNetInterpDelay` behind the newest state, interpolating position and yaw. Pitch, roll and heave come from the local wave sampling, which uses the synced server time. A gap longer than `ShipNetExtrapolateMax` (250 ms) holds the last state instead of extrapolating further.
+- **Owner's view:** the helmsman sees the same smoothed ship. The HUD (speed, sail, rudder) reads the replicated state, so it matches what everyone sees.
+- **Lashing, anchoring and grounding:** these run on the server only and arrive as state. A lashed follower is replicated like any ship.
+- **Sinking and respawn:** sinking is a replicated state; each client plays the sink locally from it. A respawned hull is a teleport, with no interpolation across it.
+- **Water mask:** the hull water mask (Phase 2) is per client and follows the smoothed hull, unchanged.
+
+## 4. Characters and decks
+
+- Character movement replication with the ship (or island) as the movement base. Its relative location is what replicates.
+- **Order:** on clients the ship's smoothed transform is applied before character movement runs each frame (tick ordering, as Phase 2 set up for the server).
+- **Taking the helm:** possession moves to the ship on the server, which already happens in single player. The view blend and input contexts run on the owning client after possession arrives.
+- **Swimming, wading, climbing and grappling:** custom movement modes must replicate. Swimming is a custom mode, so it needs the movement component's network data extended (saved moves) for its extra state, or the state derived from the location on both sides. T3 chooses after reading the engine's custom-mode replication.
+- **Grapple and boarding:** the grapple throw is a server call; the rope and lash are replicated state.
+- **Others' view of a player:** their spyglass raise and carried satchel show; nameplates over the head show the name, flag and health (§10).
+
+## 5. Combat
+
+- **Firing:** `FireSide` is a server call with the side and elevation. The server checks the reload and, in PvP, the flags (§7). It then spawns the shot.
+- **Cannonballs:** the start and velocity are replicated once; each client flies the ball itself for the visuals (it's ballistic). Only the server's ball does hits.
+- **Hits:** hull hits, leaks, flooding, repair and grounding damage run on the server. The hull's HP, flooding, leak list and sinking state replicate. Splashes, splinters and muzzle blasts play on each client from replicated events (a hit or fire event with location).
+- **Damage rules** (§7): a shot or grounding at an island always counts. A shot at another player's ship counts only if both flags are up, or if the ship is AI-owned.
+
+## 6. Survival, building and the world
+
+- **Vitals:** decay and damage on the server; the owner sees their values; death, the satchel and respawn on the server. Each player has their own lean-to respawn point.
+- **Gathering:** a hold on a resource node is timed on the server. Charges and regrowth are shared: a node one player empties is empty for everyone.
+- **Building:** placement is checked again on the server. Camp pieces are shared actors on the island.
+  - Tier 1 is per builder (assumed, §14.6): a camp counts as your tier 1 if you built its fire pit.
+  - Chests are open to everyone (no locks in Phase 4).
+- **Islands:** drift and tremors on the server. Anything aboard or on the island rides the replicated transform. Flooding of camp pieces is worked out on the server.
+- **Charting:** per player. You chart what you see. A shared fleet chart is a Phase 5 idea.
+- **Free Captains and AI ships:** they fire at the nearest player ship in arc and range, not at "player 0".
+
+## 7. Mutual-flag PvP
+
+- **Flag key:** `IA_Flag` (F1 / D-pad left, assumed). It starts raising (`FlagRaiseTime`, 10 s, the HUD shows "Raising flag 7 s") or lowering (`FlagLowerTime`, 60 s). Lowering is refused within `FlagCombatLock` of PvP harm ("Can't strike your colours in a fight").
+- **A ship's colours:** a ship flies a flag when its owner's flag is up. A greybox pennant on the masthead goes red when the owner is flagged and white when not. Others can see it through the spyglass.
+- **Harm between players needs both flags up:**
+  - firing on, or ramming, a ship owned by another player or with them aboard;
+  - grappling another player's ship;
+  - taking the helm of a ship you don't own and aren't crew on (only if nobody is at it).
+- **Unflagged players:** cannonballs from unflagged players pass through the other player's ship without harm (no hit and no splash), so there's nothing to grief with. A grapple at an unflagged ship gives "They fly no colours".
+- **Crew and friendly fire:** crew share their owner's side. You can't harm your own crew's ship.
+- **AI ships:** always hostile and always fair game, flags or not.
+- **Data:** the times are in `UTBPvPSettings` (a data asset, `DA_PvPSettings`).
+
+## 8. Server and joining
+
+- **Front-end:** `L_FrontEnd` with `WBP_FrontEnd`: Host, Join (address box, remembered), Quit, and the player name.
+- **Dedicated server:** `TideboundServer` (T8) loads `L_Wreckfall_MP` and listens on the port from its command line. 8 players max (`MaxPlayers`). A `docs/Server.md` page covers starting it and forwarding the port.
+- **Disconnect:** the character stays in the world for `DisconnectGraceTime` (60 s). If you were at a helm, you leave it and the ship furls its sails. Reconnecting within the grace time with the same name puts you back in it. After that, it drops a satchel and is removed.
+- **Join in progress:** the joining player gets the current world (ships, islands, camp pieces and nodes) and wakes on the beach.
+
+## 9. Tuning data
+
+New tuning lives in data, as before:
+- `UTBNetSettings` (`DA_NetSettings`): `ShipNetSendRate`, `ShipNetInterpDelay`, `ShipNetExtrapolateMax`, `ShipNetCullDistance`, `DisconnectGraceTime`, `MaxPlayers`.
+- `UTBPvPSettings` (`DA_PvPSettings`): `FlagRaiseTime`, `FlagLowerTime`, `FlagCombatLock`.
+- Player spawn spread along the beach: tagged spawn actors in `L_Wreckfall_MP`.
+
+## 10. HUD (check KF14 first)
+
+- **Flag state:** a small pennant by the vitals: white (down), red (up), striped (raising or lowering) with seconds left.
+- **Nameplates:** name, a flag mark and a thin health bar over other players' heads. They fade with distance (`NameplateRange`, 50 m) and show through the spyglass at any range.
+- **Ship owner:** "Sloop — Rod's (crew: Sam)" in the ship strip when you're aboard someone else's ship.
+- **Net notice:** "Connection lost — reconnecting" and "Waiting for server" lines.
+- **Debug:** `tb.ShowNet` draws each ship's latest state and its smoothed position, plus the ping.
+
+## 11. Input
+
+- New: `IA_Flag` (F1 / D-pad left), `IA_AddCrew` (G while looking at a player / D-pad right, assumed), `IA_Menu` (Esc / Start: disconnect, quit).
+- Every other action is unchanged and still works through commands.
+
+---
+
+## 12. Task list (do in order; one commit per task)
+
+- [ ] T1 Net foundations:
+  - `ATBPlayerState`, `ATBGameState` (wind, current, server time).
+  - Remove every "first player controller" / "player 0" use (12 places, listed in the T1 notes).
+  - Multiple players spawn on the beach in `L_Wreckfall_MP` (a copy of `L_Wreckfall`: no prologue, AI ships, spawn points).
+  - The editor's play mode with 2–3 clients and a server runs without errors.
+  - Check whether the Launcher engine can build the `TideboundServer` target, and report.
+- [ ] T2 Ships over the network:
+  - `UTBShipNetState`, the server send and client smoothing.
+  - Server calls for the helm commands, sail, rudder and anchor state.
+  - Pitch and roll from local wave sampling on server time.
+  - `tb.ShowNet`.
+  - Network emulation (100 ms lag, 1% loss) in all tests from here.
+- [ ] **CHECKPOINT 1: Rod (two editor clients, with lag on) sails two ships side by side and watches the other from the deck.** It must look smooth and feel responsive at the helm.
+- [ ] T3 Characters on moving decks:
+  - movement-base replication on smoothed ships;
+  - swimming, wading, climbing and grappling across the network;
+  - taking and leaving the helm;
+  - boarding a moving ship.
+- [ ] **CHECKPOINT 2: two players walk the same moving ship while a third steers it hard in a seaway, then board a second ship.** No falling through, sliding or rubber-banding.
+- [ ] T4 Combat over the network:
+  - server-checked firing and replicated cannonballs;
+  - hits, leaks, flooding, repair, sinking and respawn;
+  - effects from events;
+  - AI fire back at the nearest player ship.
+- [ ] T5 Survival and world over the network:
+  - inventory, vitals, death and the satchel;
+  - gathering, building and camp pieces;
+  - island drift and tremors, anchors and the capstan;
+  - per-player charting and the spyglass.
+- [ ] T6 Ownership, crew and the PvP flag:
+  - ship owner and crew list;
+  - flag rules (§7), the pennant, the flag HUD and nameplates.
+- [ ] **CHECKPOINT 3: Rod and a second player in the editor, flags down, then up.** Shots pass harmlessly while either flag is down, then the ships fight and board.
+- [ ] T7 Front-end and joining:
+  - `L_FrontEnd`, Host / Join by address;
+  - disconnect grace and reconnect;
+  - join in progress.
+- [ ] T8 Dedicated server:
+  - With Rod's go-ahead to download it, build the UE 5.8 engine from source (§14.1).
+  - The `TideboundServer` target; a packaged server and client.
+  - `docs/Server.md`; a test on Rod's PC with a second PC on the LAN.
+- [ ] T9 Edge cases and load:
+  - 8 players (editor clients plus packaged clients): bandwidth and server frame time (`stat net`, `stat unit`);
+  - 200 ms ping and 3% loss;
+  - leaving while grappled or lashed; dying while at someone else's helm;
+  - a ship sinking with players aboard; two players at one capstan;
+  - a tremor with players on the island; any remaining tuning numbers into data.
+- [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+---
+
+## 13. Risks
+
+| Risk | Check | Fallback |
+|---|---|---|
+| Characters on a smoothed ship rubber-band: client prediction runs on a deck that is ~100 ms behind the server's | CP1/CP2, with lag on | Predict the ship on clients from its replicated state (run the integrator forward from the last state); or simulate on-foot movement in ship-local space and only replicate that (the Phase 2 fallback) |
+| The helmsman feels input lag at 150 ms+ | CP1 | Predict the helmsman's own ship locally and blend toward the server state |
+| Swimming and the other custom movement modes don't replicate cleanly | T3 | Derive the mode on both sides from position (depth, base); extend the saved moves only if needed |
+| Islands stepping under based characters cause a correction burst | T5 | Steps are rare; send the step as an event and teleport based characters with it |
+| Bandwidth with 8 players and ~12 ships | T9 | Lower the send rate for far ships (relevancy tiers), quantise harder |
+| No dedicated server from the Launcher engine | T1 | Source engine build (T8, needs Rod's OK); until then, listen server for friend tests |
+| Players behind routers can't reach the server | T8 | Port forwarding doc; later (Phase 5) an online subsystem with NAT help |
+| Griefing unflagged players by ramming or blocking | CP3/gate | Ramming damage counts as harm (flag rule); unflagged ships pass through each other's sweeps |
+| Scope creep (accounts, persistence, server browser) | — | `docs/Phase4_Ideas.md` |
+
+---
+
+## 14. Questions for Rod
+
+1. **Dedicated server and the source engine.** A standalone dedicated server needs UE 5.8 built from source. That means linking an Epic account to GitHub, about 100+ GB on disk and a few hours of building. Development uses the editor's play mode either way.
+   - **(assumed)** Yes, in T8.
+   - Or: Phase 4 tests with a listen server (one player hosts), and the dedicated server waits for Phase 5.
+2. **Joining.**
+   - **(assumed)** Join by IP:port with the host forwarding a port. Simplest, and no third-party accounts.
+   - Or: Steam (needs a Steamworks app; the free test app id for development).
+   - Or: Epic Online Services (free; lobbies and NAT help, more setup).
+3. **PvP rules (§7).**
+   - **(assumed)** Mutual flags with timers and a combat lock.
+   - Also to decide: should AI ships always be fair game?
+   - Also to decide: should unflagged shots pass through harmlessly?
+4. **Ship ownership and crew.**
+   - **(assumed)** The owner plus a crew list the owner sets.
+   - Or: anyone can steer an unflagged ship that nobody is at.
+5. **The multiplayer map.**
+   - **(assumed)** A sandbox copy of Wreckfall with no prologue.
+   - Or: a co-op prologue with shared objectives (more work: per-player objectives and the sinking shared).
+6. **Tier 1 with friends.**
+   - **(assumed)** Per builder.
+   - Or: shared per camp (anyone near counts it).
+7. **Player count for the gate.** At least 3 (Rod plus two friends) is assumed; 8 is checked under load in T9 with extra clients.
