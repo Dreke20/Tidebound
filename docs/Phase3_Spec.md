@@ -451,10 +451,35 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - Watching holds an island still: `ATBIsland::IsWatched` is also true while the island has been in someone's sight within the last 2 s. Without this the spyglass (3 km) could watch Tidewright step (its `DriftFreezeRadius` is 800 m), and you must never see an island move.
     - Gamepad: the spyglass and opening the chart work; drawing a course needs the mouse for now (no chart cursor on the stick yet).
     - Tested in PIE (scripted input and commands): Wreckfall charted at the start; from the hill Tidewright stays uncharted unaided, then charted through the glass; after a drift step the chart keeps the old position until it is sighted again (it re-charted at the drifted spot); a stale marker draws dashed; a 315° course shows on the chart and as the dial tick at the matching relative bearing; M opens and closes the chart at the helm. Not tested with a real mouse: clicking course points on the chart.
-- [ ] T8 Prologue:
+- [x] T8 Prologue:
   - `UTBPrologueDirector` + `DA_Prologue`, objective line, wake-up start, tremor schedule, end card;
   - the Free Captains sloop at anchor (`bHoldAtAnchor`, fire back), taking it from the raft.
   - Console: `tb.Objective <n>` (skip to a step).
+  - Done 2026-12-04:
+    - `UTBPrologueData` (`DA_Prologue`): the 12 objectives of section 9 as data. Each has text, a hint line and conditions met in order (each stays met once met): Drink, CarryResource, ActorExists, NodesGathered, DryAndWarm, CampEstablished, IslandCharted, HomeShipUnderWay, HomeShipAnchoredOff, CarryStores, NearIsland. Also the wake fade, the tremor start (objective 4, first tremor 20 s in, "The island is sinking") and the end card texts and times. Stores at step 10 are 3 food and 3 water (anything that restores hunger or thirst); "near" at step 11 is 300 m from Tidewright's edge.
+    - `UTBPrologueDirector` (tickable world subsystem) runs when the game mode has `PrologueData`. Sinking islands hold still (`ATBIsland::SetTremorsActive`) until the tremor step, then tremor once and run on their own clock. The end card freezes the time played and "how you arrived" from the home ship's new `UTBShipData::ArrivalText` ("on a raft", "in a sloop", "in a Free Captains sloop"). Console: `tb.Objective <n>` (no argument = next; past 12 = end card).
+    - `BP_TBGameMode_Prologue` is L_Wreckfall's game mode override. It spawns `BP_TBCharacter` with the new `bStartOnBeach`, which wakes the player at the beach respawn (`ATBCharacter::WakeOnBeach`) behind a 3 s fade from black.
+    - `UTBPrologueWidget` / `WBP_Prologue`, drawn in NativePaint:
+      - the objective on a parchment slip with a brass rim, top left (KF14), ticked for 2 s when done;
+      - the message line;
+      - the end card: the screen darkens, then the title, a brass rule, the time and the arrival. It holds 12 s, then fades and play carries on.
+      - The chart hides it with the HUDs.
+    - Supporting changes: vitals count meals and drinks; resource nodes remember being gathered.
+    - Free Captains sloop:
+      - Assets: `BP_Ship_FreeCaptains` (from `BP_Ship_Target`, tar-black `MI_Greybox_TarSail`), `DA_Ship_FreeCaptains` (a copy of the sloop's data) and `BP_FreeCaptainsAI` (`bHoldAtAnchor`, `bFireBack`).
+      - Placement: `FreeCaptains_Sloop` sits 76 m south-west of Tidewright's centre, on the side that faces Wreckfall, bow to the isle, over its shelf. It lets go there at begin play (6.2 m below the bow).
+      - With `bHoldAtAnchor` the AI furls, centres the rudder and lets go once, instead of sailing.
+      - Taking its helm yields the AI and makes it your home ship, which completes step 12.
+    - Tested in PIE with scripted commands:
+      - The player wakes on the Wreckfall beach under a fade. The slip shows "Find fresh water".
+      - Drinking ticks step 1. Holding wood ticks step 2 straight after.
+      - At step 4, tremors start 20 s later with "The island is sinking" (Wreckfall sank 25 cm).
+      - `tb.Objective 13` shows the end card: "Time played: 0:52 / ... by swimming".
+      - At step 12, boarding the Free Captains sloop and taking its helm ended the prologue "in a Free Captains sloop".
+    - Not tested:
+      - a full playthrough, step by step, by hand;
+      - the Free Captains sloop firing back (it uses `BP_TargetShipAI`'s fire-back, unchanged).
+    - The wake-up view faces the beach log at the respawn point; its yaw comes from the `OnFootStart` log.
 - [ ] T9 Edge cases:
   - an anchored ship when its island steps; a tremor under a building ghost;
   - death at sea, and the satchel in the water;

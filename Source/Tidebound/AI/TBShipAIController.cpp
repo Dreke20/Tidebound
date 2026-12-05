@@ -6,6 +6,7 @@
 #include "Ships/TBBroadsideComponent.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBShipLashComponent.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -42,6 +43,7 @@ void ATBShipAIController::OnPossess(APawn* InPawn)
 void ATBShipAIController::HandleHullRespawned(UTBHullComponent* Hull)
 {
 	bStruck = false;
+	bTriedAnchor = false; // the respawned hull stowed its anchor: let it go again
 }
 
 void ATBShipAIController::Strike(ATBShip& Ship)
@@ -78,7 +80,14 @@ void ATBShipAIController::Tick(float DeltaSeconds)
 		return;
 	}
 
-	Steer(*Ship);
+	if (bHoldAtAnchor)
+	{
+		HoldAtAnchor(*Ship);
+	}
+	else
+	{
+		Steer(*Ship);
+	}
 
 	if (bFireBack)
 	{
@@ -115,6 +124,27 @@ void ATBShipAIController::Steer(ATBShip& Ship)
 	if (UTBRudderComponent* Rudder = Ship.GetRudder())
 	{
 		Rudder->SetRudder(FMath::Clamp(HeadingError / FullRudderErrorDeg, -1.f, 1.f));
+	}
+}
+
+void ATBShipAIController::HoldAtAnchor(ATBShip& Ship)
+{
+	if (UTBSailComponent* Sails = Ship.GetSails())
+	{
+		Sails->SetSailLevel(0.f);
+	}
+	if (UTBRudderComponent* Rudder = Ship.GetRudder())
+	{
+		Rudder->SetRudder(0.f);
+	}
+	UTBAnchorComponent* Anchor = Ship.GetAnchor();
+	if (!bTriedAnchor && Anchor && !Anchor->IsAnchored())
+	{
+		bTriedAnchor = true;
+		if (!Anchor->LetGoAnchor(/*bForce*/ true))
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("%s (hold at anchor) found no bottom: place it over an island's shelf."), *Ship.GetName());
+		}
 	}
 }
 

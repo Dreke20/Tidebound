@@ -76,6 +76,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Vitals")
 	bool IsDead() const { return bDead; }
 
+	/** Times eaten / drunk so far (the prologue's "drink once"). */
+	int32 GetMealCount() const { return MealCount; }
+	int32 GetDrinkCount() const { return DrinkCount; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Vitals")
 	FTBDiedEvent OnDied;
 
@@ -98,6 +102,8 @@ private:
 	float DryLeft = 0.f;
 	bool bInWater = false;
 	bool bDead = false;
+	int32 MealCount = 0;
+	int32 DrinkCount = 0;
 
 	float HeatWarm = 0.f;
 	float HeatDryScale = 1.f;

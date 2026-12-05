@@ -135,6 +135,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character")
 	UTBBuildComponent* GetBuild() const { return Build; }
 
+	/** Authority: stand at the start beach (the prologue's wake-up), or the respawn point if one is set. False if neither exists. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
+	bool WakeOnBeach();
+
 	/** Authority: respawn now (on land if there is a respawn point or start beach, otherwise aboard the home ship). */
 	UFUNCTION(BlueprintCallable, Category = "Character|Survival")
 	void Respawn();

@@ -75,6 +75,7 @@ bool UTBResourceNodeComponent::Interact(ATBCharacter* Character)
 		Inventory->Add(Amount.Resource, Amount.Count);
 	}
 	--Charges;
+	bEverGathered = true;
 	UE_LOG(LogTidebound, Log, TEXT("%s gathered %s (%d charge%s left)"), *Character->GetName(), *GetNameSafe(GetOwner()), Charges, Charges == 1 ? TEXT("") : TEXT("s"));
 	OnGathered.Broadcast(this, Character);
 

@@ -32,6 +32,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Island")
 	float Tremor(float DepthCm = 0.f);
 
+	/** Start or stop the tremor clock (the prologue starts it at its tremor step). Restarts the interval. */
+	UFUNCTION(BlueprintCallable, Category = "Island")
+	void SetTremorsActive(bool bActive);
+
+	UFUNCTION(BlueprintPure, Category = "Island")
+	bool AreTremorsActive() const { return bTremorsActive; }
+
 	/** Drift Steps steps along the current now, even if a player is near. Returns the distance moved, cm. */
 	UFUNCTION(BlueprintCallable, Category = "Island")
 	float DriftNow(int32 Steps = 1);
@@ -51,6 +58,10 @@ public:
 	/** True if a player is close enough to hold the island still, or has it in sight (UTBChartSubsystem). */
 	UFUNCTION(BlueprintPure, Category = "Island")
 	bool IsWatched() const;
+
+	/** Tremors run on their own clock (a sinking island). The prologue turns this off until its tremor step. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Island")
+	bool bTremorsActive = true;
 
 	/** Log each drift step and tremor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Island|Debug")

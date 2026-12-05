@@ -36,6 +36,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Resource Node")
 	int32 GetCharges() const { return Charges; }
 
+	/** Gathered from at least once (a salvage crate opened). */
+	UFUNCTION(BlueprintPure, Category = "Resource Node")
+	bool WasEverGathered() const { return bEverGathered; }
+
 	/** Authority: replace what one gather gives (the death satchel fills itself this way). */
 	void SetYield(const TArray<FTBResourceAmount>& NewYield) { Yield = NewYield; }
 
@@ -78,5 +82,6 @@ private:
 	void SetOwnerShown(bool bShown);
 
 	int32 Charges = 0;
+	bool bEverGathered = false;
 	FTimerHandle RegrowTimer;
 };

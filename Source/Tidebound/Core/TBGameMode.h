@@ -53,6 +53,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	bool TeleportAboard();
 
+	/**
+	 * Phase 3 prologue start (BP_TBGameMode_Prologue, L_Wreckfall): the player's pawn is the on-foot character
+	 * (DefaultPawnClass), with no ship and no home ship, and it wakes at the start beach (UTBCharacterData::StartBeachTag)
+	 * whatever the player start.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Prologue")
+	bool bStartOnBeach = false;
+
+	/** The prologue the director runs in this mode (DA_Prologue). None = no prologue (L_SailTest). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Prologue")
+	TObjectPtr<class UTBPrologueData> PrologueData;
+
 	/** Spawn the player's character at its ship's wheel and give it the helm (Phase 2). Off = Phase 1 style, ship only. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound")
 	bool bStartAtHelm = true;

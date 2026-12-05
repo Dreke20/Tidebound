@@ -11,6 +11,7 @@ class ATBShip;
 class UTBShipHUDWidget;
 class UTBOnFootHUDWidget;
 class UTBChartWidget;
+class UTBPrologueWidget;
 class ATBCharacter;
 
 /**
@@ -155,6 +156,13 @@ protected:
 
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
 	TObjectPtr<UTBChartWidget> ChartWidget;
+
+	/** The prologue's objective line, messages and end card (WBP_Prologue); draws nothing outside the prologue. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBPrologueWidget> PrologueWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
+	TObjectPtr<UTBPrologueWidget> PrologueWidget;
 
 public:
 	/** Open or close the chart: shows the cursor for drawing a course; the game keeps running. */

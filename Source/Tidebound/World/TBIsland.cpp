@@ -132,7 +132,7 @@ void ATBIsland::Tick(float DeltaSeconds)
 		}
 	}
 
-	if (IslandData->bSinks && SunkDepth < IslandData->MaxSinkDepth)
+	if (IslandData->bSinks && bTremorsActive && SunkDepth < IslandData->MaxSinkDepth)
 	{
 		TremorTimer += DeltaSeconds;
 		if (TremorTimer >= IslandData->TremorInterval)
@@ -141,6 +141,12 @@ void ATBIsland::Tick(float DeltaSeconds)
 			Tremor(0.f);
 		}
 	}
+}
+
+void ATBIsland::SetTremorsActive(bool bActive)
+{
+	bTremorsActive = bActive;
+	TremorTimer = 0.f;
 }
 
 float ATBIsland::DriftNow(int32 Steps)

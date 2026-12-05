@@ -10,6 +10,7 @@
 #include "UI/TBShipHUDWidget.h"
 #include "UI/TBOnFootHUDWidget.h"
 #include "UI/TBChartWidget.h"
+#include "UI/TBPrologueWidget.h"
 #include "Interaction/TBHelmComponent.h"
 #include "Building/TBBuildComponent.h"
 #include "Interaction/TBAnchorComponent.h"
@@ -22,6 +23,7 @@ ATBShipPlayerController::ATBShipPlayerController()
 	HUDWidgetClass = UTBShipHUDWidget::StaticClass();
 	OnFootHUDWidgetClass = UTBOnFootHUDWidget::StaticClass();
 	ChartWidgetClass = UTBChartWidget::StaticClass();
+	PrologueWidgetClass = UTBPrologueWidget::StaticClass();
 }
 
 void ATBShipPlayerController::BeginPlay()
@@ -59,6 +61,14 @@ void ATBShipPlayerController::BeginPlay()
 			if (ChartWidget)
 			{
 				ChartWidget->AddToViewport(10); // above the HUDs; collapsed until opened
+			}
+		}
+		if (PrologueWidgetClass)
+		{
+			PrologueWidget = CreateWidget<UTBPrologueWidget>(this, PrologueWidgetClass);
+			if (PrologueWidget)
+			{
+				PrologueWidget->AddToViewport(5); // over the HUDs, under the chart
 			}
 		}
 	}
@@ -494,7 +504,8 @@ void ATBShipPlayerController::SetChartOpen(bool bOpen)
 	bChartOpen = bOpen;
 	ChartWidget->ResetPending();
 	ChartWidget->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	for (UUserWidget* Hud : { static_cast<UUserWidget*>(HUDWidget.Get()), static_cast<UUserWidget*>(OnFootHUDWidget.Get()) })
+	for (UUserWidget* Hud : { static_cast<UUserWidget*>(HUDWidget.Get()), static_cast<UUserWidget*>(OnFootHUDWidget.Get()),
+		static_cast<UUserWidget*>(PrologueWidget.Get()) })
 	{
 		if (Hud)
 		{

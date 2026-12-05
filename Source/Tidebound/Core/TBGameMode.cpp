@@ -104,6 +104,13 @@ ATBCharacter* ATBGameMode::SpawnHelmsman(ATBShip* Ship, AController* Controller)
 void ATBGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation)
 {
 	Super::FinishRestartPlayer(NewPlayer, StartRotation);
+	if (ATBCharacter* Character = NewPlayer ? Cast<ATBCharacter>(NewPlayer->GetPawn()) : nullptr; Character && bStartOnBeach)
+	{
+		if (!Character->WakeOnBeach())
+		{
+			UE_LOG(LogTidebound, Warning, TEXT("%s: no start beach (an actor tagged with the character data's StartBeachTag)."), *GetName());
+		}
+	}
 	ATBShip* Ship = NewPlayer ? Cast<ATBShip>(NewPlayer->GetPawn()) : nullptr;
 	if (bStartAtHelm && Ship && !Ship->GetHelmsman())
 	{

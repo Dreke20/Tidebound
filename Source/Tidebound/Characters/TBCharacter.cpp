@@ -431,6 +431,18 @@ bool ATBCharacter::FindLandRespawn(FVector& OutLocation, float& OutYaw) const
 	return true;
 }
 
+bool ATBCharacter::WakeOnBeach()
+{
+	FVector Land;
+	float Yaw = 0.f;
+	if (!HasAuthority() || !FindLandRespawn(Land, Yaw))
+	{
+		return false;
+	}
+	PlaceOnLand(Land, Yaw);
+	return true;
+}
+
 void ATBCharacter::PlaceOnLand(const FVector& Location, float Yaw)
 {
 	if (!HasAuthority())

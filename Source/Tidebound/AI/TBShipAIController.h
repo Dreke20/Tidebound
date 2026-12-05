@@ -44,6 +44,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI|Circle", meta = (ClampMin = "1", Units = "Degrees"))
 	float FullRudderErrorDeg = 30.f;
 
+	/**
+	 * Lie at anchor instead of circling (Phase 3, the Free Captains sloop): lets go the anchor on the first tick (it
+	 * must be placed over an island's shelf), keeps sails furled and the wheel centred, and swings to the current.
+	 * Its broadsides bear only as it swings. Fire back still works.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI")
+	bool bHoldAtAnchor = false;
+
 	/** Fire at the player when they are in a broadside's arc and range. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI|Fire Back")
 	bool bFireBack = false;
@@ -78,7 +86,9 @@ private:
 	void HandleHullRespawned(UTBHullComponent* Hull);
 
 	bool bStruck = false;
+	bool bTriedAnchor = false;
 	void Steer(ATBShip& Ship);
+	void HoldAtAnchor(ATBShip& Ship);
 	void TryFireBack(ATBShip& Ship);
 
 	FVector CircleCenter = FVector::ZeroVector;

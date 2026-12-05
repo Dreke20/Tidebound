@@ -140,6 +140,7 @@ bool UTBVitalsComponent::Consume(bool bFood)
 		return false;
 	}
 	Stat = FMath::Min(100.f, Stat + BestRestore);
+	++(bFood ? MealCount : DrinkCount);
 	UE_LOG(LogTidebound, Log, TEXT("%s %s %s: %s %.0f"), *Character->GetName(), bFood ? TEXT("ate") : TEXT("drank"), *Best->GetName(),
 		bFood ? TEXT("hunger") : TEXT("thirst"), Stat);
 	return true;

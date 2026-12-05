@@ -94,6 +94,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "General")
 	FText DisplayName;
 
+	/** How the prologue's end card names the ship you arrived in: "on a raft", "in a Free Captains sloop". */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "General")
+	FText ArrivalText;
+
 	// ---------- Sailing ----------
 
 	/** Inertia: higher = slower to speed up and slow down. */
