@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Controller.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 namespace
@@ -47,6 +48,46 @@ UTBShipLashComponent::UTBShipLashComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickGroup = TG_PostPhysics; // after both ships have moved
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBShipLashComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBShipLashComponent, LashNet);
+}
+
+void UTBShipLashComponent::WriteLashNet()
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || !Owner->HasAuthority())
+	{
+		return;
+	}
+	LashNet.Partner = Partner.Get();
+	LashNet.bThrower = bThrower;
+	LashNet.bFollower = bFollower;
+	LashNet.FacingSide = FacingSide;
+	Owner->ForceNetUpdate();
+}
+
+void UTBShipLashComponent::OnRep_LashNet()
+{
+	Partner = LashNet.Partner;
+	bThrower = LashNet.bThrower;
+	bFollower = LashNet.bFollower;
+	FacingSide = LashNet.FacingSide;
+	if (bThrower && Partner.IsValid())
+	{
+		if (Lines.IsEmpty())
+		{
+			CreateLines();
+		}
+	}
+	else
+	{
+		DestroyLines();
+	}
 }
 
 ATBShip* UTBShipLashComponent::GetShip() const
@@ -134,27 +175,9 @@ bool UTBShipLashComponent::Lash(ATBShip* Thrower, ETBBroadsideSide ThrowerSide, 
 	Target->GetHullMesh()->IgnoreActorWhenMoving(Thrower, true);
 	SetTickOrder(Leader, Follower, true);
 
-	if (ThrowerLash->LineMesh)
-	{
-		for (int32 i = 0; i < ThrowerLash->LineCount; ++i)
-		{
-			UStaticMeshComponent* Line = NewObject<UStaticMeshComponent>(Thrower, NAME_None, RF_Transient);
-			Line->SetMobility(EComponentMobility::Movable);
-			Line->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Line->SetStaticMesh(ThrowerLash->LineMesh);
-			if (ThrowerLash->LineMaterial)
-			{
-				Line->SetMaterial(0, ThrowerLash->LineMaterial);
-			}
-			Line->SetupAttachment(Thrower->GetRootComponent());
-			Line->SetUsingAbsoluteLocation(true);
-			Line->SetUsingAbsoluteRotation(true);
-			Line->SetUsingAbsoluteScale(true);
-			Line->RegisterComponent();
-			ThrowerLash->Lines.Add(Line);
-		}
-		ThrowerLash->UpdateLines();
-	}
+	ThrowerLash->CreateLines();
+	ThrowerLash->WriteLashNet();
+	TargetLash->WriteLashNet();
 
 	UE_LOG(LogTidebound, Log, TEXT("%s grapples %s (%s side): %s leads, %s, pulling in over %.1f s"), *Thrower->GetName(), *Target->GetName(),
 		ThrowerSide == ETBBroadsideSide::Port ? TEXT("port") : TEXT("starboard"), *Leader->GetName(),
@@ -189,6 +212,7 @@ void UTBShipLashComponent::Clear(UTBShipLashComponent* Lash)
 	Lash->bThrower = false;
 	Lash->PullAlpha = 1.f;
 	Lash->DestroyLines();
+	Lash->WriteLashNet();
 }
 
 void UTBShipLashComponent::SetTickOrder(ATBShip* Leader, ATBShip* Follower, bool bAdd)
@@ -295,7 +319,9 @@ void UTBShipLashComponent::UpdateRoles()
 	if (UTBShipLashComponent* OtherLash = Partner->GetLash())
 	{
 		OtherLash->bFollower = !OtherLash->bFollower;
+		OtherLash->WriteLashNet();
 	}
+	WriteLashNet();
 	SetTickOrder(Follower, Leader, true);
 	UE_LOG(LogTidebound, Log, TEXT("%s now leads %s"), *Follower->GetName(), *Leader->GetName());
 }
@@ -332,6 +358,33 @@ void UTBShipLashComponent::UpdateLines()
 		const double Thickness = LineDiameter / LineMeshDiameter;
 		Line->SetWorldScale3D(FVector(Thickness, Thickness, Length / LineMeshLength));
 	}
+}
+
+void UTBShipLashComponent::CreateLines()
+{
+	ATBShip* Thrower = GetShip();
+	if (!LineMesh || !Thrower)
+	{
+		return;
+	}
+	for (int32 i = 0; i < LineCount; ++i)
+	{
+		UStaticMeshComponent* Line = NewObject<UStaticMeshComponent>(Thrower, NAME_None, RF_Transient);
+		Line->SetMobility(EComponentMobility::Movable);
+		Line->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Line->SetStaticMesh(LineMesh);
+		if (LineMaterial)
+		{
+			Line->SetMaterial(0, LineMaterial);
+		}
+		Line->SetupAttachment(Thrower->GetRootComponent());
+		Line->SetUsingAbsoluteLocation(true);
+		Line->SetUsingAbsoluteRotation(true);
+		Line->SetUsingAbsoluteScale(true);
+		Line->RegisterComponent();
+		Lines.Add(Line);
+	}
+	UpdateLines();
 }
 
 void UTBShipLashComponent::DestroyLines()

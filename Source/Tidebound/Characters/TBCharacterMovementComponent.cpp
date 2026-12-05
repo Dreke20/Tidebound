@@ -6,6 +6,7 @@
 #include "Ships/TBShip.h"
 #include "World/TBWaterQuery.h"
 #include "WaterBodyComponent.h"
+#include "Core/TBNetSettings.h"
 
 UTBCharacterMovementComponent::UTBCharacterMovementComponent()
 {
@@ -91,15 +92,20 @@ void UTBCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float Del
 {
 	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
 
-	// Overboard: feet below the surface (plus EnterWaterDepth) while not standing on a ship, unless there is ground under
+	// Overboard: feet below the sea level (plus EnterWaterDepth) while not standing on a ship, unless there is ground under
 	// the water shallow enough to wade (Phase 3: island shallows).
-	if (!CharacterOwner || !UpdatedComponent || (MovementMode != MOVE_Falling && MovementMode != MOVE_Walking) || GetBaseShip())
+	// Other players' characters (simulated proxies) take their mode from the server, splash included.
+	if (!CharacterOwner || !UpdatedComponent || CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy
+		|| (MovementMode != MOVE_Falling && MovementMode != MOVE_Walking) || GetBaseShip())
 	{
 		return;
 	}
+	// Measured against the calm sea level, not the passing wave (Phase 4 T3): the calm level is the same on every machine at
+	// every moment, so the server and the falling player's client switch to swimming on the same move. PhysSwim then eases
+	// the swimmer onto the wave surface.
 	const FVector Location = UpdatedComponent->GetComponentLocation();
 	const float Feet = Location.Z - CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const float Surface = SampleWaterHeight(Location);
+	const float Surface = SampleCalmWaterHeight(Location);
 	if (Feet >= Surface + EnterWaterDepth)
 	{
 		return;
@@ -189,23 +195,41 @@ void UTBCharacterMovementComponent::PhysSwim(float DeltaTime, int32 Iterations)
 	}
 }
 
-bool UTBCharacterMovementComponent::StartClimb(ATBShip* Ship, const FVector& TargetLocation, UPrimitiveComponent* Deck)
+bool UTBCharacterMovementComponent::ComputeClimb(const ATBShip* Ship, const FVector& TargetLocation, FVector& OutStartLocal, FVector& OutEndLocal) const
 {
-	if (!Ship || !UpdatedComponent || !CharacterOwner || !CharacterOwner->HasAuthority())
+	if (!Ship || !UpdatedComponent)
 	{
 		return false;
 	}
 	const FTransform& Xf = Ship->GetActorTransform();
+	OutStartLocal = Xf.InverseTransformPosition(UpdatedComponent->GetComponentLocation());
+	OutEndLocal = Xf.InverseTransformPosition(TargetLocation);
+	return true;
+}
+
+bool UTBCharacterMovementComponent::StartClimb(ATBShip* Ship, const FVector& StartLocal, const FVector& EndLocal, UPrimitiveComponent* Deck)
+{
+	if (!Ship || !UpdatedComponent || !CharacterOwner || !(CharacterOwner->HasAuthority() || CharacterOwner->IsLocallyControlled()))
+	{
+		return false;
+	}
 	ClimbShip = Ship;
 	ClimbDeck = Deck;
-	ClimbStartLocal = Xf.InverseTransformPosition(UpdatedComponent->GetComponentLocation());
-	ClimbEndLocal = Xf.InverseTransformPosition(TargetLocation);
+	ClimbStartLocal = StartLocal;
+	ClimbEndLocal = EndLocal;
 	ClimbAlpha = 0.f;
 	StopMovementImmediately();
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(ETBCustomMove::Climb));
+	if (Deck)
+	{
+		// Based on the deck while climbing (the mode change cleared the base): client and server then compare the climber's
+		// position in the ship's frame, which they agree on, not in the world, where each sees the ship at its own time.
+		FMovementBaseInterfaceData DeckBase{TObjectPtr<UObject>(Deck)};
+		CharacterOwner->SetBase(&DeckBase);
+	}
 	if (ATBCharacter* Character = Cast<ATBCharacter>(CharacterOwner))
 	{
-		Character->PlaceAboard(Ship); // the hull's sweep ignores us from now on
+		Character->PlaceAboard(Ship); // the hull's sweep ignores us from now on (authority; clients don't sweep hulls)
 	}
 	return true;
 }
@@ -240,4 +264,185 @@ void UTBCharacterMovementComponent::PhysClimb(float DeltaTime, int32 Iterations)
 		ClimbShip.Reset();
 		ClimbDeck.Reset();
 	}
+}
+
+void UTBCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity)
+{
+	Super::OnMovementUpdated(DeltaSeconds, OldLocation, OldVelocity);
+	if (GetBaseShip() || GetClimbShip())
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			LastShipBaseTime = World->GetTimeSeconds();
+		}
+	}
+}
+
+void UTBCharacterMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
+{
+	Super::UpdateFromCompressedFlags(Flags);
+	bSprinting = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+}
+
+FNetworkPredictionData_Client* UTBCharacterMovementComponent::GetPredictionData_Client() const
+{
+	if (!ClientPredictionData)
+	{
+		UTBCharacterMovementComponent* MutableThis = const_cast<UTBCharacterMovementComponent*>(this);
+		MutableThis->ClientPredictionData = new FNetworkPredictionData_Client_TB(*this);
+	}
+	return ClientPredictionData;
+}
+
+bool UTBCharacterMovementComponent::UseNetSlack(const FVector& ClientWorldLocation, const FMovementBaseInterfaceData* ClientBase, uint8 ClientMovementMode, bool& bOutWithin) const
+{
+	bOutWithin = false;
+	if (!UpdatedComponent)
+	{
+		return false;
+	}
+	const UTBNetSettings* Settings = GetDefault<UTBNetSettings>();
+	const FVector LocDiff = UpdatedComponent->GetComponentLocation() - ClientWorldLocation;
+	const UWorld* World = GetWorld();
+	const UPrimitiveComponent* ServerBase = Cast<UPrimitiveComponent>(GetMovementBaseObject());
+	const UPrimitiveComponent* ClientBasePart = ClientBase ? Cast<UPrimitiveComponent>(ClientBase->GetMovementBaseObject()) : nullptr;
+	const ATBShip* ServerShip = ServerBase ? Cast<ATBShip>(ServerBase->GetOwner()) : nullptr;
+	const ATBShip* ClientShip = ClientBasePart ? Cast<ATBShip>(ClientBasePart->GetOwner()) : nullptr;
+
+	// Boarding: the client has landed on (or stepped across onto) a ship's deck while the server still has them in the air or
+	// on another ship. Each machine draws the ships a little differently, so the moment of landing differs; take the client's
+	// landing (ClientWorldLocation is their spot on that deck, in this machine's frame) if it is near. The engine then takes
+	// the client's mode and base with it.
+	TEnumAsByte<EMovementMode> ClientMode;
+	TEnumAsByte<EMovementMode> ClientGroundMode;
+	uint8 ClientCustomMode = 0;
+	UnpackNetworkMovementMode(ClientMovementMode, ClientMode, ClientCustomMode, ClientGroundMode);
+	if (ClientShip && ClientShip != ServerShip && ClientMode == MOVE_Walking
+		&& (IsMovingOnGround() || IsFalling()) && (ServerShip || (World && World->GetTimeSeconds() - LastShipBaseTime <= Settings->OffShipNetGraceTime)))
+	{
+		bOutWithin = LocDiff.SizeSquared() <= FMath::Square(Settings->OffShipNetTolerance);
+		return true;
+	}
+
+	// Leaving: the client has stepped or jumped off the ship the server still has them on (the same timing difference).
+	if (ServerShip && !ClientBasePart && ClientMode == MOVE_Falling && IsMovingOnGround())
+	{
+		bOutWithin = LocDiff.SizeSquared() <= FMath::Square(Settings->OffShipNetTolerance);
+		return true;
+	}
+
+	if (PackNetworkMovementMode() != ClientMovementMode)
+	{
+		return false; // otherwise a different mode is always a correction
+	}
+
+	// Both on the same ship (walking, jumping or climbing; maybe on different parts of it as they step from one to the next):
+	// slack all round.
+	if (ServerShip && ClientShip == ServerShip)
+	{
+		bOutWithin = LocDiff.SizeSquared() <= FMath::Square(Settings->ShipDeckNetTolerance);
+		return true;
+	}
+
+	// Just off a ship, falling, on neither side based on anything: slack until they land or reach the water.
+	if (!ServerBase && IsFalling() && (!ClientBase || !ClientBase->GetMovementBaseObject()) && World
+		&& World->GetTimeSeconds() - LastShipBaseTime <= Settings->OffShipNetGraceTime)
+	{
+		bOutWithin = LocDiff.SizeSquared() <= FMath::Square(Settings->OffShipNetTolerance);
+		return true;
+	}
+
+	// Both swimming: some slack across the water (hulls push swimmers), more in height (the waves).
+	if (IsOverboard())
+	{
+		bOutWithin = LocDiff.SizeSquared2D() <= FMath::Square(Settings->SwimNetTolerance)
+			&& FMath::Abs(LocDiff.Z) <= Settings->SwimNetHeightTolerance;
+		return true;
+	}
+	return false;
+}
+
+bool UTBCharacterMovementComponent::ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel,
+	const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData,
+	FName ClientBaseBoneName, uint8 ClientMovementMode)
+{
+	bool bWithin = false;
+	if (UseNetSlack(ClientWorldLocation, ClientMovementBaseInterfaceData, ClientMovementMode, bWithin))
+	{
+		if (!bWithin)
+		{
+			bNetworkLargeClientCorrection |= FVector::DistSquared(UpdatedComponent->GetComponentLocation(), ClientWorldLocation)
+				> FMath::Square(NetworkLargeClientCorrectionDistance);
+		}
+		return !bWithin;
+	}
+	return Super::ServerExceedsAllowablePositionError(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation,
+		ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
+}
+
+bool UTBCharacterMovementComponent::ServerShouldUseAuthoritativePosition(float ClientTimeStamp, float DeltaTime, const FVector& Accel,
+	const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData,
+	FName ClientBaseBoneName, uint8 ClientMovementMode)
+{
+	// Within the slack: take the client's position, so the two stay together instead of drifting to the slack's edge.
+	bool bWithin = false;
+	if (UseNetSlack(ClientWorldLocation, ClientMovementBaseInterfaceData, ClientMovementMode, bWithin) && bWithin)
+	{
+		return true;
+	}
+	return Super::ServerShouldUseAuthoritativePosition(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation,
+		ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
+}
+
+// ---- Saved moves ----
+
+void FSavedMove_TB::Clear()
+{
+	Super::Clear();
+	bSavedSprinting = false;
+	SavedClimbAlpha = 0.f;
+}
+
+void FSavedMove_TB::SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData)
+{
+	Super::SetMoveFor(C, InDeltaTime, NewAccel, ClientData);
+	if (const UTBCharacterMovementComponent* Move = C ? Cast<UTBCharacterMovementComponent>(C->GetCharacterMovement()) : nullptr)
+	{
+		bSavedSprinting = Move->IsSprinting();
+		SavedClimbAlpha = Move->GetClimbAlpha();
+	}
+}
+
+void FSavedMove_TB::PrepMoveFor(ACharacter* C)
+{
+	Super::PrepMoveFor(C);
+	if (UTBCharacterMovementComponent* Move = C ? Cast<UTBCharacterMovementComponent>(C->GetCharacterMovement()) : nullptr)
+	{
+		Move->SetClimbAlpha(SavedClimbAlpha); // replaying after a correction: the climb resumes from where this move began
+	}
+}
+
+bool FSavedMove_TB::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const
+{
+	const FSavedMove_TB* Other = static_cast<const FSavedMove_TB*>(NewMove.Get());
+	if (bSavedSprinting != Other->bSavedSprinting)
+	{
+		return false;
+	}
+	return Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
+}
+
+uint8 FSavedMove_TB::GetCompressedFlags() const
+{
+	uint8 Flags = Super::GetCompressedFlags();
+	if (bSavedSprinting)
+	{
+		Flags |= FLAG_Custom_0;
+	}
+	return Flags;
+}
+
+FSavedMovePtr FNetworkPredictionData_Client_TB::AllocateNewMove()
+{
+	return FSavedMovePtr(new FSavedMove_TB());
 }

@@ -25,6 +25,12 @@ public:
 	/** Command (authority): climb Character onto the deck. */
 	bool Climb(ATBCharacter* Character);
 
+	/**
+	 * Works out Character's climb from where it is now: hull-local start and end points and the deck it ends on. Runs on
+	 * the server and on the climbing player's client, which predicts the climb (Phase 4 T3). False if there is no deck.
+	 */
+	bool ComputeClimb(const ATBCharacter* Character, FVector& OutStartLocal, FVector& OutEndLocal, UPrimitiveComponent*& OutDeck) const;
+
 	ATBShip* GetShip() const;
 
 	/** Hull-local point (X, Y) on the deck where the climb ends; the height comes from the deck. */

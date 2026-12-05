@@ -14,6 +14,7 @@ class UTBCharacterData;
 class UTBCharacterMovementComponent;
 class ATBShip;
 class UTBInteractableComponent;
+class UTBClimbPointComponent;
 class UTBInventoryComponent;
 class UTBVitalsComponent;
 class UTBBuildComponent;
@@ -107,6 +108,9 @@ public:
 	/** Hold progress 0..1 for the HUD, or -1 when not holding. */
 	UFUNCTION(BlueprintPure, Category = "Character|Interaction")
 	float GetHoldProgress() const;
+
+	/** Within reach (plus the network slack) to use Target: the server's check on what a client asks to use. */
+	bool IsInReach(const UTBInteractableComponent* Target) const;
 
 	// ---- Survival (Phase 3 spec 4.1) ----
 
@@ -253,6 +257,26 @@ private:
 
 	/** Advance a held interaction; cancel it if the focus moved off it or it can't be used. */
 	void UpdateHold(float DeltaSeconds);
+
+	/** Authority: start using Target (a tap uses it now; a hold starts the hold, timed here). */
+	void BeginInteractOn(UTBInteractableComponent* Target);
+	/** Authority: use Target now, if it can be used. */
+	bool TryInteractWith(UTBInteractableComponent* Target);
+
+	/** Client to server (Phase 4 T3): the player pressed E on Target. The server checks reach and runs it. */
+	UFUNCTION(Server, Reliable)
+	void ServerBeginInteract(UTBInteractableComponent* Target);
+
+	/** Client to server: E released (or the hold was cancelled on the client). */
+	UFUNCTION(Server, Reliable)
+	void ServerEndInteract();
+
+	/**
+	 * Client to server: the player started climbing Net (the client predicts the climb; see UTBCharacterMovementComponent).
+	 * The server checks the climb against its own and starts the same one; if it refuses, the next move's check corrects the client.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerStartClimb(UTBClimbPointComponent* Net, FVector_NetQuantize100 StartLocal, FVector_NetQuantize100 EndLocal);
 
 	TWeakObjectPtr<UTBInteractableComponent> InteractFocus;
 	TWeakObjectPtr<UTBInteractableComponent> HoldTarget;

@@ -53,6 +53,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	bool TeleportAboard(APlayerController* Player);
 
+	/**
+	 * Test (tb.Muster, Phase 4 T3): every other player leaves their helm (or wherever they are on foot) and stands on the deck
+	 * of Player's ship (the one Player steers or stands on), in a line forward from OnFootDeckPoint. Returns how many came aboard.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
+	int32 MusterAboard(APlayerController* Player);
+
+	/** tb.Muster: fore-and-aft gap between the players it stands on the deck. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug", meta = (ClampMin = "50", Units = "Centimeters"))
+	float MusterSpacing = 150.f;
+
 	/** Colours handed to joining players in order (ATBPlayerState; nameplates and pennants later). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Players")
 	TArray<FLinearColor> PlayerColors = {
@@ -91,8 +102,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DefaultSpawnTargetDistance = 25000.f;
 
+	/**
+	 * A player start counts as taken while any pawn is within this distance of it (Phase 4 T3). The engine's own check uses
+	 * the default pawn's collision, which a ship's doesn't give it, so two players joining together could get the same start
+	 * and the second ship would fail to spawn. If every start is taken, the engine's choice stands.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Players", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PlayerStartClearance = 1500.f;
+
 protected:
 	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:

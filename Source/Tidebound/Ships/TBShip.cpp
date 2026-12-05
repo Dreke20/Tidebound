@@ -18,6 +18,7 @@
 #include "Engine/World.h"
 #include "Ships/TBRudderComponent.h"
 #include "Core/TBNetSettings.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Controller.h"
@@ -179,11 +180,18 @@ void ATBShip::HandleShipCollision(const FHitResult& Hit, float ImpactSpeed)
 	Hull->ApplyHit(Hit.ImpactPoint, Hit.ImpactNormal, Damage, /*bCanLeak*/ Damage >= Data->GroundingLeakMinDamage);
 }
 
+void ATBShip::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ATBShip, Helmsman);
+}
+
 void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)
 {
 	if (HasAuthority())
 	{
 		Helmsman = NewHelmsman;
+		ForceNetUpdate();
 	}
 }
 

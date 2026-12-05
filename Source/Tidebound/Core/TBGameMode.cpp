@@ -6,7 +6,9 @@
 #include "Ships/TBShipLashComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerStart.h"
 #include "Core/TBGameState.h"
 #include "Core/TBPlayerState.h"
 #include "Core/TBTestCommands.h"
@@ -55,6 +57,17 @@ namespace
 			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.OnFoot")))
 			{
 				GameMode->ToggleOnFoot(&Player, Args.Num() > 0 ? Args[0] : FString());
+			}
+		});
+
+	TBTestCommands::FAutoRegister CmdMuster(
+		TEXT("tb.Muster"),
+		TEXT("Test: every other player leaves their helm and stands on the deck of your ship (the one you steer or stand on)."),
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.Muster")))
+			{
+				GameMode->MusterAboard(&Player);
 			}
 		});
 
@@ -280,6 +293,81 @@ bool ATBGameMode::ToggleGrapple(APlayerController* Player)
 	const ETBBroadsideSide Side = Ship->GetActorTransform().InverseTransformPositionNoScale(Nearest->GetActorLocation()).Y >= 0.0
 		? ETBBroadsideSide::Starboard : ETBBroadsideSide::Port;
 	return UTBShipLashComponent::Lash(Ship, Side, Nearest, /*bInstant*/ true);
+}
+
+AActor* ATBGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	UWorld* World = GetWorld();
+	TArray<APlayerStart*> Free;
+	for (TActorIterator<APlayerStart> Start(World); Start; ++Start)
+	{
+		bool bClear = true;
+		for (TActorIterator<APawn> Pawn(World); Pawn && bClear; ++Pawn)
+		{
+			bClear = FVector::DistSquared(Pawn->GetActorLocation(), Start->GetActorLocation()) > FMath::Square(PlayerStartClearance);
+		}
+		if (bClear)
+		{
+			Free.Add(*Start);
+		}
+	}
+	if (Free.Num() > 0)
+	{
+		return Free[FMath::RandRange(0, Free.Num() - 1)];
+	}
+	return Super::ChoosePlayerStart_Implementation(Player);
+}
+
+int32 ATBGameMode::MusterAboard(APlayerController* Player)
+{
+	UWorld* World = GetWorld();
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	ATBShip* Ship = Cast<ATBShip>(Pawn);
+	if (const ATBCharacter* Own = Cast<ATBCharacter>(Pawn))
+	{
+		Ship = Own->GetCurrentShip();
+	}
+	UTBHelmComponent* Helm = Ship ? Ship->GetHelm() : nullptr;
+	if (!World || !Helm || !Ship->IsAfloat())
+	{
+		UE_LOG(LogTidebound, Warning, TEXT("tb.Muster: you need to be at a helm or on a ship's deck."));
+		return 0;
+	}
+	int32 Count = 0;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Other = It->Get();
+		if (!Other || Other == Player || !Other->GetPawn())
+		{
+			continue;
+		}
+		if (Cast<ATBShip>(Other->GetPawn()))
+		{
+			ToggleOnFoot(Other, FString()); // leave their own helm first
+		}
+		ATBCharacter* Character = Cast<ATBCharacter>(Other->GetPawn());
+		if (!Character || Character->IsDead() || !Character->RespawnAboard(Ship))
+		{
+			continue;
+		}
+		// Then line them up fore and aft from OnFootDeckPoint (clear of the boom, which swings) so nobody stands in anybody else.
+		const float HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const FVector Point = Ship->GetActorTransform().TransformPosition(FVector(OnFootDeckPoint.X + MusterSpacing * Count, OnFootDeckPoint.Y, 0.0));
+		FVector Location;
+		UPrimitiveComponent* Deck = nullptr;
+		if (Ship->FindDeckPoint(Point, HalfHeight, Location, &Deck))
+		{
+			Character->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+			if (Deck)
+			{
+				FMovementBaseInterfaceData DeckBase{TObjectPtr<UObject>(Deck)};
+				Character->SetBase(&DeckBase);
+			}
+		}
+		++Count;
+		UE_LOG(LogTidebound, Log, TEXT("tb.Muster: %s aboard %s"), *Character->GetName(), *Ship->GetName());
+	}
+	return Count;
 }
 
 bool ATBGameMode::TeleportAboard(APlayerController* Player)

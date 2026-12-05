@@ -43,7 +43,7 @@ public:
 
 	// ---------- Overboard (spec 6) ----------
 
-	/** Falling (or walking off a ship) with the feet this far below the surface means you are in the sea. Negative = below. */
+	/** Falling (or walking off a ship) with the feet this far below the calm sea level means you are in the sea. Negative = below. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Overboard", meta = (Units = "Centimeters"))
 	float EnterWaterDepth = -50.f;
 

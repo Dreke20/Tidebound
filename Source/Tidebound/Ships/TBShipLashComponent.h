@@ -10,6 +10,25 @@ class UStaticMesh;
 class UMaterialInterface;
 class UStaticMeshComponent;
 
+/** What clients need of a lash (Phase 4 T3): who with, which side, who throws (draws the lines) and who follows. */
+USTRUCT()
+struct FTBLashNet
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<ATBShip> Partner = nullptr;
+
+	UPROPERTY()
+	bool bThrower = false;
+
+	UPROPERTY()
+	bool bFollower = false;
+
+	UPROPERTY()
+	ETBBroadsideSide FacingSide = ETBBroadsideSide::Starboard;
+};
+
 /**
  * Lashing between two ships (Phase 2 spec 7.2). Every ship has one.
  *
@@ -21,6 +40,8 @@ class UStaticMeshComponent;
  *
  * The thrower's component holds the pair's state and draws the lines. Either side can cut (CutLines). The lines also
  * part when either ship starts sinking or the grapple points end up further apart than GrappleBreakDistance.
+ * Only the server lashes and cuts; clients get the pairing (FTBLashNet) to draw the lines and show the prompts. The ships'
+ * poses reach clients as usual (UTBShipMovementComponent's net state).
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBShipLashComponent : public UActorComponent
@@ -92,6 +113,7 @@ public:
 
 protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -105,8 +127,18 @@ private:
 	void UpdateRoles();
 	/** Thrower only: cut when a ship sinks or the lines are stretched too far. */
 	void CheckBreak();
+	void CreateLines();
 	void UpdateLines();
 	void DestroyLines();
+
+	/** Server: copy the pairing into LashNet for clients. */
+	void WriteLashNet();
+
+	UFUNCTION()
+	void OnRep_LashNet();
+
+	UPROPERTY(ReplicatedUsing = OnRep_LashNet)
+	FTBLashNet LashNet;
 	/** Ends of line Index, in world space. */
 	void GetLineEnds(int32 Index, FVector& OutA, FVector& OutB) const;
 

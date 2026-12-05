@@ -208,8 +208,8 @@ New tuning lives in data, as before:
   - Pitch and roll from local wave sampling on server time.
   - `tb.ShowNet`.
   - Network emulation (100 ms lag, 1% loss) in all tests from here.
-- [ ] **CHECKPOINT 1: Rod (two editor clients, with lag on) sails two ships side by side and watches the other from the deck.** It must look smooth and feel responsive at the helm.
-- [ ] T3 Characters on moving decks:
+- [x] **CHECKPOINT 1: Rod (two editor clients, with lag on) sails two ships side by side and watches the other from the deck.** It must look smooth and feel responsive at the helm.
+- [x] T3 Characters on moving decks (done 2026-12-04; see the T3 notes below):
   - movement-base replication on smoothed ships;
   - swimming, wading, climbing and grappling across the network;
   - taking and leaving the helm;
@@ -244,6 +244,25 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T3 notes (2026-12-04):**
+- **Movement on ships:** the engine's character prediction with the ship part as the movement base. Clients send positions in the hull's frame. The server checks them with slack where the two machines can't agree exactly (`UTBCharacterMovementComponent::UseNetSlack`). Within the slack it takes the client's position; outside it, it corrects.
+  - **Same ship** (`ShipDeckNetTolerance`, 25 cm): each machine works out pitch and roll itself, so the decks tilt slightly differently. Without slack there were about 1,500 corrections of 3–5 cm a minute on a deck.
+  - **Leaving a ship, falling off it** (`OffShipNetTolerance` 400 cm, for `OffShipNetGraceTime` 1.5 s): clients draw ships about 0.1 s in the past, so a falling player is up to a ship's speed times that delay away in the world's frame.
+  - **Boarding:** a client that lands on, or steps across onto, a ship's deck while the server still has it in the air or on another ship is taken at its spot on that deck (the same 400 cm), with the client's mode and base. Without this the server pulled a player crossing a gangway back into the sea.
+  - **Swimming:** `SwimNetTolerance` 50 cm across the water (moving hulls push swimmers) and `SwimNetHeightTolerance` 100 cm in height.
+  - A different movement mode is otherwise always a correction.
+- **Saved moves:** sprinting is a compressed flag; the climb's progress is saved and replayed. Swimming and wading are worked out from position on both sides. Water entry uses the calm sea level, so client and server enter on the same move.
+- **Climbing** is predicted: the client works out the climb, sends its start and end points (`ServerStartClimb`), and starts at once. The server checks reach and that the points are within `ClimbNetTolerance` of its own.
+- **Interacting** (helm, capstan, nets, held actions): `ServerBeginInteract` / `ServerEndInteract`. The server checks reach with `InteractReachSlack` and runs the hold itself. The client shows the hold bar.
+- **Replicated:** the ship's helmsman, and lashing (`FTBLashNet`: partner, thrower or follower, side). Clients draw the lines and see the leader change hands.
+- **Bodies on proxies:** the body and head meshes hang off the character mesh, not the capsule, so the engine's proxy smoothing moves them (no pops seen).
+- **Player starts:** `ChoosePlayerStart` picks a start with no pawn within `PlayerStartClearance` (15 m). The engine's "occupied" check didn't see ships, so two players could get the same start and the second ship failed to spawn.
+- **`tb.Muster`:** puts every other player on deck beside you, in a line `MusterSpacing` apart. Use it with `tb.Grapple` to set up Checkpoint 2.
+- **Tested** in the editor with a listen server and 2 clients, at 100 ms each way and 1% loss, and again at 150 ms:
+  - walking fore and aft on a ship at speed in a hard turn: 0 corrections, no body pops on the walker or the other client;
+  - leaving the helm, crossing the gangway to a lashed ship, going overboard, swimming, climbing a net and taking the other ship's helm: 0 corrections in the last runs, apart from the muster teleport;
+  - standalone on foot is unchanged.
 
 **T2 notes (2026-12-04):**
 - **Ship state:** the movement component sends `FTBShipNetState` at `ShipNetSendRate`: position, yaw, speeds, how far the hull is lowered (flooding and sinking), list and sink pose, grounding, a teleport counter, and whether it can be controlled. The engine's movement replication is off for ships.

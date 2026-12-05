@@ -35,6 +35,7 @@ public:
 	ATBShip();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PossessedBy(AController* NewController) override;
 
 	/** Orbit the chase camera around the ship (mouse / right stick). X = yaw, Y = pitch. */
@@ -357,6 +358,9 @@ private:
 	/** The helm commands come only from the player controller possessing this ship. */
 	bool IsHelmCommandAllowed() const;
 
+	/** Replicated so other players' clients don't offer the helm while someone stands at it. */
+	UPROPERTY(Replicated)
 	TWeakObjectPtr<ATBCharacter> Helmsman;
+
 	TWeakObjectPtr<AController> YieldedController;
 };

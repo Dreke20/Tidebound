@@ -23,8 +23,16 @@ enum class ETBCustomMove : uint8
  * Player character movement. Applies UTBCharacterData at BeginPlay and owns sprinting.
  * Moving-ship settings (staying based in air, inheriting the deck's velocity) are set here so the
  * character rides kinematic ships with the engine's based movement (Phase 2 spec 4.1).
- * Overboard (spec 6): falling below the sea surface (EnterWaterDepth) while not standing on a ship switches to the custom
+ * Overboard (spec 6): falling below the calm sea level (EnterWaterDepth) while not standing on a ship switches to the custom
  * Swim mode, which holds the character at the wave surface (TBWater::SampleHeight). Climb lifts it onto a deck.
+ *
+ * Networking (Phase 4 T3): the engine's client prediction, with ships as movement bases, so a player on a deck is checked
+ * against the server in the deck's frame. Sprint travels with each move (FSavedMove_TB). A climb is started by the
+ * climbing player's own client and confirmed by the server (ATBCharacter::ServerStartClimb); the climber is based on the
+ * deck while climbing, and the climb's progress is part of each saved move so corrections replay it correctly. On a ship's
+ * deck the server accepts the client's position within ShipDeckNetTolerance (each machine tilts the deck itself), and
+ * swimming accepts the client's height within SwimNetHeightTolerance (each samples the waves at a slightly different time).
+ * Just after leaving a deck, a falling player gets OffShipNetTolerance for OffShipNetGraceTime (ships are drawn in the past).
  */
 UCLASS()
 class TIDEBOUND_API UTBCharacterMovementComponent : public UCharacterMovementComponent
@@ -57,8 +65,21 @@ public:
 	/** The ship being climbed onto, while climbing. */
 	ATBShip* GetClimbShip() const { return IsInCustomMode(ETBCustomMove::Climb) ? ClimbShip.Get() : nullptr; }
 
-	/** Command (authority): climb from the water to TargetLocation (capsule centre) on Ship's Deck over ClimbTime. */
-	bool StartClimb(ATBShip* Ship, const FVector& TargetLocation, UPrimitiveComponent* Deck);
+	/**
+	 * The climb from where the character is now to TargetLocation (capsule centre, on a deck), as hull-local start and end
+	 * points of Ship. False without a ship.
+	 */
+	bool ComputeClimb(const ATBShip* Ship, const FVector& TargetLocation, FVector& OutStartLocal, FVector& OutEndLocal) const;
+
+	/**
+	 * Command (authority, or the controlling client predicting its own climb): climb from StartLocal to EndLocal (hull-local,
+	 * see ComputeClimb) onto Ship's Deck over ClimbTime.
+	 */
+	bool StartClimb(ATBShip* Ship, const FVector& StartLocal, const FVector& EndLocal, UPrimitiveComponent* Deck);
+
+	/** Climb progress 0..1 (saved with each move). */
+	float GetClimbAlpha() const { return ClimbAlpha; }
+	void SetClimbAlpha(float Alpha) { ClimbAlpha = Alpha; }
 
 	/** Sea surface height (cm) under a world location, waves included. */
 	UFUNCTION(BlueprintPure, Category = "Character|Movement")
@@ -68,14 +89,27 @@ public:
 	float SampleCalmWaterHeight(const FVector& Location) const;
 
 	virtual float GetMaxSpeed() const override;
+	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 
 protected:
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
+	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
+	virtual void OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity) override;
+	virtual bool ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation,
+		const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
+	virtual bool ServerShouldUseAuthoritativePosition(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation,
+		const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
 
 private:
 	void PhysSwim(float DeltaTime, int32 Iterations);
 	void PhysClimb(float DeltaTime, int32 Iterations);
+
+	/**
+	 * Server: the client's position is close enough to take as it is (spec 4: swimmers and players on decks get some slack,
+	 * see UTBNetSettings). bOutWithin = within that slack. False if the usual check applies.
+	 */
+	bool UseNetSlack(const FVector& ClientWorldLocation, const FMovementBaseInterfaceData* ClientBase, uint8 ClientMovementMode, bool& bOutWithin) const;
 
 	/** Ground (not a ship) under Location within reach of a wader, found by a trace straight down. */
 	bool FindWadeGround(const FVector& Location, FHitResult& OutHit) const;
@@ -102,4 +136,34 @@ private:
 	FVector ClimbStartLocal = FVector::ZeroVector;
 	FVector ClimbEndLocal = FVector::ZeroVector;
 	float ClimbAlpha = 0.f;
+
+	/** World time this character last stood on (or climbed) a ship: the off-ship slack runs from here. */
+	double LastShipBaseTime = -1.0e9;
+};
+
+/** A saved move (client prediction) with Tidebound's extra state: sprint (a compressed flag) and the climb's progress. */
+class FSavedMove_TB : public FSavedMove_Character
+{
+public:
+	using Super = FSavedMove_Character;
+
+	virtual void Clear() override;
+	virtual void SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override;
+	virtual void PrepMoveFor(ACharacter* C) override;
+	virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override;
+	virtual uint8 GetCompressedFlags() const override;
+
+	bool bSavedSprinting = false;
+	float SavedClimbAlpha = 0.f;
+};
+
+class FNetworkPredictionData_Client_TB : public FNetworkPredictionData_Client_Character
+{
+public:
+	explicit FNetworkPredictionData_Client_TB(const UCharacterMovementComponent& ClientMovement)
+		: FNetworkPredictionData_Client_Character(ClientMovement)
+	{
+	}
+
+	virtual FSavedMovePtr AllocateNewMove() override;
 };

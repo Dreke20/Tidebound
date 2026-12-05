@@ -9,6 +9,8 @@
 #include "Interaction/TBInteractableComponent.h"
 #include "Interaction/TBInteractionSubsystem.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Interaction/TBClimbPointComponent.h"
+#include "Core/TBNetSettings.h"
 #include "Core/TBShipPlayerController.h"
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
@@ -139,13 +141,15 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	Camera->SetupAttachment(CameraArm, USpringArmComponent::SocketName);
 	Camera->bUsePawnControlRotation = false;
 
+	// The greybox body hangs off ACharacter's (empty) skeletal mesh component, not the capsule: the movement component smooths
+	// that component for other players' characters between network updates (Phase 4 T3), so the body moves smoothly too.
 	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
-	BodyMesh->SetupAttachment(GetCapsuleComponent());
+	BodyMesh->SetupAttachment(GetMesh());
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	BodyMesh->SetCastShadow(true);
 
 	HeadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadMesh"));
-	HeadMesh->SetupAttachment(GetCapsuleComponent());
+	HeadMesh->SetupAttachment(GetMesh());
 	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	Inventory = CreateDefaultSubobject<UTBInventoryComponent>(TEXT("Inventory"));
@@ -206,7 +210,14 @@ void ATBCharacter::Tick(float DeltaSeconds)
 	else
 	{
 		InteractFocus.Reset();
-		HoldTarget.Reset();
+		if (HasAuthority())
+		{
+			UpdateHold(DeltaSeconds); // a remote player's hold is timed here, on the server
+		}
+		else
+		{
+			HoldTarget.Reset();
+		}
 	}
 #if ENABLE_DRAW_DEBUG
 	if (TBCharacterDebug::CVarShowBase.GetValueOnGameThread() != 0)
@@ -291,7 +302,8 @@ void ATBCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 P
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
 	const UTBCharacterMovementComponent* Move = GetTBMovement();
 	const bool bWasSwimming = PrevMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(ETBCustomMove::Swim);
-	if (Move && Move->IsOverboard() && !bWasSwimming)
+	// bClientUpdating: replaying moves after a server correction, which can pass through the same change again; splash once.
+	if (Move && Move->IsOverboard() && !bWasSwimming && !bClientUpdating)
 	{
 		StrandedTime = 0.f;
 		if (PrevMovementMode == MOVE_Walking)
@@ -788,11 +800,27 @@ void ATBCharacter::UpdateInteractFocus()
 
 bool ATBCharacter::TryInteract()
 {
-	UTBInteractableComponent* Focus = InteractFocus.Get();
-	const bool bDone = HasAuthority() && !IsDead() && Focus && Focus->CanInteract(this) && Focus->Interact(this);
+	return TryInteractWith(InteractFocus.Get());
+}
+
+bool ATBCharacter::TryInteractWith(UTBInteractableComponent* Target)
+{
+	const bool bDone = HasAuthority() && !IsDead() && Target && Target->CanInteract(this) && Target->Interact(this);
 	UE_LOG(LogTidebound, Log, TEXT("%s interact: %s -> %s"), *GetName(),
-		Focus ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Focus->GetOwner()), *Focus->GetName()) : TEXT("nothing"), bDone ? TEXT("done") : TEXT("refused"));
+		Target ? *FString::Printf(TEXT("%s.%s"), *GetNameSafe(Target->GetOwner()), *Target->GetName()) : TEXT("nothing"), bDone ? TEXT("done") : TEXT("refused"));
 	return bDone;
+}
+
+bool ATBCharacter::IsInReach(const UTBInteractableComponent* Target) const
+{
+	if (!Target)
+	{
+		return false;
+	}
+	FVector Eye, Dir;
+	GetEyes(Eye, Dir);
+	const float Reach = (CharacterData ? CharacterData->InteractRange : 250.f) + Target->GetFocusRadius() + GetDefault<UTBNetSettings>()->InteractReachSlack;
+	return FVector::DistSquared(Eye, Target->GetComponentLocation()) <= FMath::Square(Reach);
 }
 
 void ATBCharacter::BeginInteract()
@@ -802,20 +830,100 @@ void ATBCharacter::BeginInteract()
 	{
 		return;
 	}
-	const float Hold = Focus->GetHoldTime(this);
-	if (Hold <= 0.f)
+	if (HasAuthority())
 	{
-		TryInteract();
+		BeginInteractOn(Focus);
 		return;
 	}
-	HoldTarget = Focus;
+
+	// Client. A climb is predicted here, at once, so the climber doesn't wait a round trip in the water; the server checks it.
+	if (UTBClimbPointComponent* Net = Cast<UTBClimbPointComponent>(Focus))
+	{
+		UTBCharacterMovementComponent* Move = GetTBMovement();
+		FVector StartLocal, EndLocal;
+		UPrimitiveComponent* Deck = nullptr;
+		if (Move && Net->GetShip() && Net->CanInteract(this) && Net->ComputeClimb(this, StartLocal, EndLocal, Deck))
+		{
+			// Send what is queued first: the server must start the climb between the same two moves as this client.
+			Move->FlushServerMoves();
+			const FVector_NetQuantize100 SentStart(StartLocal);
+			const FVector_NetQuantize100 SentEnd(EndLocal);
+			ServerStartClimb(Net, SentStart, SentEnd);
+			Move->StartClimb(Net->GetShip(), SentStart, SentEnd, Deck);
+		}
+		return;
+	}
+
+	// Everything else is the server's to do. The hold is shown here meanwhile (the server times the real one).
+	ServerBeginInteract(Focus);
+	const float Hold = Focus->GetHoldTime(this);
+	if (Hold > 0.f)
+	{
+		HoldTarget = Focus;
+		HoldDuration = Hold;
+		HoldElapsed = Hold * FMath::Clamp(Focus->GetHoldStartFraction(this), 0.f, 0.99f);
+	}
+}
+
+void ATBCharacter::BeginInteractOn(UTBInteractableComponent* Target)
+{
+	if (!Target || IsDead() || Build->IsBuilding())
+	{
+		return;
+	}
+	const float Hold = Target->GetHoldTime(this);
+	if (Hold <= 0.f)
+	{
+		TryInteractWith(Target);
+		return;
+	}
+	HoldTarget = Target;
 	HoldDuration = Hold;
-	HoldElapsed = Hold * FMath::Clamp(Focus->GetHoldStartFraction(this), 0.f, 0.99f); // kept progress (hauling an anchor)
+	HoldElapsed = Hold * FMath::Clamp(Target->GetHoldStartFraction(this), 0.f, 0.99f); // kept progress (hauling an anchor)
 }
 
 void ATBCharacter::EndInteract()
 {
 	HoldTarget.Reset();
+	if (!HasAuthority())
+	{
+		ServerEndInteract();
+	}
+}
+
+void ATBCharacter::ServerBeginInteract_Implementation(UTBInteractableComponent* Target)
+{
+	if (!IsInReach(Target))
+	{
+		UE_LOG(LogTidebound, Log, TEXT("%s interact: %s out of reach"), *GetName(), *GetNameSafe(Target));
+		return;
+	}
+	BeginInteractOn(Target);
+}
+
+void ATBCharacter::ServerEndInteract_Implementation()
+{
+	HoldTarget.Reset();
+}
+
+void ATBCharacter::ServerStartClimb_Implementation(UTBClimbPointComponent* Net, FVector_NetQuantize100 StartLocal, FVector_NetQuantize100 EndLocal)
+{
+	UTBCharacterMovementComponent* Move = GetTBMovement();
+	FVector ServerStart, ServerEnd;
+	UPrimitiveComponent* Deck = nullptr;
+	const float Tolerance = GetDefault<UTBNetSettings>()->ClimbNetTolerance;
+	if (!Net || !Move || IsDead() || !Net->CanInteract(this) || !IsInReach(Net) || !Net->ComputeClimb(this, ServerStart, ServerEnd, Deck)
+		|| FVector::Dist(ServerStart, StartLocal) > Tolerance || FVector::Dist(ServerEnd, EndLocal) > Tolerance)
+	{
+		UE_LOG(LogTidebound, Log, TEXT("%s: climb at %s refused"), *GetName(), *GetNameSafe(Net));
+		return;
+	}
+	// The client's own points, so both lift the climber along the same path in the hull's frame.
+	if (Move->StartClimb(Net->GetShip(), StartLocal, EndLocal, Deck))
+	{
+		UE_LOG(LogTidebound, Log, TEXT("%s climbs aboard %s (%s)"), *GetName(), *GetNameSafe(Net->GetShip()), *Net->GetName());
+		Net->OnInteracted.Broadcast(Net, this);
+	}
 }
 
 float ATBCharacter::GetHoldProgress() const
@@ -830,10 +938,16 @@ void ATBCharacter::UpdateHold(float DeltaSeconds)
 	{
 		return;
 	}
-	// Looking away or it becoming unusable (emptied, someone else took it) cancels the hold.
-	if (InteractFocus.Get() != Target || !Target->CanInteract(this))
+	// Looking away (or, for a remote player on the server, walking out of reach) or it becoming unusable (emptied, someone
+	// else took it) cancels the hold.
+	const bool bStillOn = IsLocallyControlled() ? InteractFocus.Get() == Target : IsInReach(Target);
+	if (!bStillOn || !Target->CanInteract(this))
 	{
 		HoldTarget.Reset();
+		if (!HasAuthority())
+		{
+			ServerEndInteract();
+		}
 		return;
 	}
 	HoldElapsed += DeltaSeconds;
@@ -845,7 +959,10 @@ void ATBCharacter::UpdateHold(float DeltaSeconds)
 	{
 		return;
 	}
-	TryInteract();
+	if (HasAuthority())
+	{
+		TryInteractWith(Target); // a client only shows the hold; the server uses it
+	}
 	// Key still down: go again (gather on) if it can still be used; UpdateHold drops it next tick otherwise. A use that is
 	// now a tap (an anchor just hauled in, which a tap would let go again) ends the hold instead.
 	HoldDuration = Target->GetHoldTime(this);

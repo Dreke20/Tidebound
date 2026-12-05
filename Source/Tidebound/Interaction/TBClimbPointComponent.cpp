@@ -30,23 +30,36 @@ bool UTBClimbPointComponent::Interact(ATBCharacter* Character)
 	return CanInteract(Character) && Climb(Character);
 }
 
-bool UTBClimbPointComponent::Climb(ATBCharacter* Character)
+bool UTBClimbPointComponent::ComputeClimb(const ATBCharacter* Character, FVector& OutStartLocal, FVector& OutEndLocal, UPrimitiveComponent*& OutDeck) const
 {
-	ATBShip* Ship = GetShip();
-	UTBCharacterMovementComponent* Move = Character ? Character->GetTBMovement() : nullptr;
-	if (!Ship || !Ship->HasAuthority() || !Move)
+	const ATBShip* Ship = GetShip();
+	const UTBCharacterMovementComponent* Move = Character ? Character->GetTBMovement() : nullptr;
+	if (!Ship || !Move)
 	{
 		return false;
 	}
 	const FVector Point = Ship->GetActorTransform().TransformPosition(FVector(DeckPoint.X, DeckPoint.Y, 0.0));
 	FVector Target;
-	UPrimitiveComponent* Deck = nullptr;
-	if (!Ship->FindDeckPoint(Point, Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Target, &Deck))
+	OutDeck = nullptr;
+	if (!Ship->FindDeckPoint(Point, Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Target, &OutDeck))
 	{
 		UE_LOG(LogTidebound, Warning, TEXT("%s.%s: no deck at the climb's DeckPoint."), *Ship->GetName(), *GetName());
 		return false;
 	}
-	const bool bClimbing = Move->StartClimb(Ship, Target, Deck);
+	return Move->ComputeClimb(Ship, Target, OutStartLocal, OutEndLocal);
+}
+
+bool UTBClimbPointComponent::Climb(ATBCharacter* Character)
+{
+	ATBShip* Ship = GetShip();
+	UTBCharacterMovementComponent* Move = Character ? Character->GetTBMovement() : nullptr;
+	FVector StartLocal, EndLocal;
+	UPrimitiveComponent* Deck = nullptr;
+	if (!Ship || !Ship->HasAuthority() || !Move || !ComputeClimb(Character, StartLocal, EndLocal, Deck))
+	{
+		return false;
+	}
+	const bool bClimbing = Move->StartClimb(Ship, StartLocal, EndLocal, Deck);
 	if (bClimbing)
 	{
 		UE_LOG(LogTidebound, Log, TEXT("%s climbs aboard %s (%s)"), *Character->GetName(), *Ship->GetName(), *GetName());
