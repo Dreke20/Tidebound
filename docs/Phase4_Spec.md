@@ -214,7 +214,7 @@ New tuning lives in data, as before:
   - swimming, wading, climbing and grappling across the network;
   - taking and leaving the helm;
   - boarding a moving ship.
-- [ ] **CHECKPOINT 2: two players walk the same moving ship while a third steers it hard in a seaway, then board a second ship.** No falling through, sliding or rubber-banding.
+- [x] **CHECKPOINT 2 (passed 2026-12-05): two players walk the same moving ship while a third steers it hard in a seaway, then board a second ship.** No falling through, sliding or rubber-banding.
 - [ ] T4 Combat over the network:
   - server-checked firing and replicated cannonballs;
   - hits, leaks, flooding, repair, sinking and respawn;
