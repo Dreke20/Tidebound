@@ -48,7 +48,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Island")
 	float GetSunkDepth() const { return SunkDepth; }
 
-	/** True if a player is close enough to hold the island still. */
+	/** True if a player is close enough to hold the island still, or has it in sight (UTBChartSubsystem). */
 	UFUNCTION(BlueprintPure, Category = "Island")
 	bool IsWatched() const;
 

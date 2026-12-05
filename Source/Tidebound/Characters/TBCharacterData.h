@@ -242,6 +242,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera", meta = (ClampMin = "5", ClampMax = "170", Units = "Degrees"))
 	float FieldOfView = 90.f;
 
+	// ---------- Spyglass and sighting (Phase 3 spec 8) ----------
+
+	/** Field of view while the spyglass is up (hold RMB / LT on foot). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spyglass", meta = (ClampMin = "1", ClampMax = "90", Units = "Degrees"))
+	float SpyglassFOV = 12.f;
+
+	/** Time to zoom in or out. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spyglass", meta = (ClampMin = "0.01", Units = "Seconds"))
+	float SpyglassZoomTime = 0.2f;
+
+	/** An island this far away (to its nearest edge) or nearer can be charted through the spyglass. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spyglass", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SpyglassRange = 300000.f;
+
+	/** Hold the spyglass on an island this long to chart it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spyglass", meta = (ClampMin = "0", Units = "Seconds"))
+	float SightTime = 1.f;
+
 	/** Start in third person instead of first (Phase 2 decision: first person by default). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera")
 	bool bStartInThirdPerson = false;

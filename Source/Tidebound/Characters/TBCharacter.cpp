@@ -802,9 +802,18 @@ void ATBCharacter::MoveInput(FVector2D Input)
 	AddMovementInput(YawOnly.RotateVector(FVector::RightVector), Input.X);
 }
 
+void ATBCharacter::SetSpyglass(bool bRaise)
+{
+	bSpyglass = bRaise && !IsDead() && !(Build && Build->IsBuilding());
+}
+
 void ATBCharacter::LookInput(FVector2D Input)
 {
-	const float Sensitivity = CharacterData ? CharacterData->LookSensitivity : 1.f;
+	// Through the spyglass the view turns slower, in step with the zoom.
+	const float Zoom = CharacterData
+		? FMath::Lerp(1.f, CharacterData->SpyglassFOV / FMath::Max(1.f, CharacterData->FieldOfView), FMath::InterpEaseInOut(0.f, 1.f, SpyglassAlpha, 2.f))
+		: 1.f;
+	const float Sensitivity = (CharacterData ? CharacterData->LookSensitivity : 1.f) * Zoom;
 	AddControllerYawInput(Input.X * Sensitivity);
 	AddControllerPitchInput(-Input.Y * Sensitivity);
 }
@@ -828,8 +837,17 @@ void ATBCharacter::UpdateCamera(float DeltaSeconds)
 	{
 		return;
 	}
+	// Spyglass: zoom the field of view, and look from the eyes while it is up.
+	if (bSpyglass && (IsDead() || (Build && Build->IsBuilding())))
+	{
+		bSpyglass = false;
+	}
+	const float ZoomStep = DeltaSeconds / FMath::Max(0.01f, CharacterData->SpyglassZoomTime);
+	SpyglassAlpha = FMath::Clamp(SpyglassAlpha + (bSpyglass ? ZoomStep : -ZoomStep), 0.f, 1.f);
+	Camera->SetFieldOfView(FMath::Lerp(CharacterData->FieldOfView, CharacterData->SpyglassFOV, FMath::InterpEaseInOut(0.f, 1.f, SpyglassAlpha, 2.f)));
+
 	const float Step = DeltaSeconds / FMath::Max(0.01f, CharacterData->ViewBlendTime);
-	ViewAlpha = FMath::Clamp(ViewAlpha + (bThirdPerson ? Step : -Step), 0.f, 1.f);
+	ViewAlpha = FMath::Clamp(ViewAlpha + (bThirdPerson && !bSpyglass ? Step : -Step), 0.f, 1.f);
 	const float Blend = FMath::InterpEaseInOut(0.f, 1.f, ViewAlpha, 2.f);
 
 	CameraArm->TargetArmLength = CharacterData->ThirdPersonArmLength * Blend;

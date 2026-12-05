@@ -9,6 +9,8 @@
 #include "Building/TBBuildComponent.h"
 #include "Building/TBBuildableData.h"
 #include "Interaction/TBAnchorComponent.h"
+#include "World/TBChartSubsystem.h"
+#include "World/TBIsland.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
@@ -77,6 +79,7 @@ int32 UTBOnFootHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 	PaintResourceRow(*Character, AllottedGeometry, OutDrawElements, Layer);
 	PaintVitals(*Character, AllottedGeometry, OutDrawElements, Layer);
 	PaintCampToast(*Character, AllottedGeometry, OutDrawElements, Layer);
+	PaintSpyglass(*Character, AllottedGeometry, OutDrawElements, Layer);
 	if (const UTBBuildComponent* Build = Character->GetBuild(); Build && Build->IsBuilding())
 	{
 		PaintBuild(*Character, AllottedGeometry, OutDrawElements, Layer);
@@ -414,5 +417,91 @@ int32 UTBOnFootHUDWidget::PaintShipStrip(const ATBCharacter& Character, const FG
 	}
 	return Layer;
 }
+
+void UTBOnFootHUDWidget::PaintSpyglass(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	int32 Layer) const
+{
+	const UTBChartSubsystem* Chart = UTBChartSubsystem::Get(&Character);
+	const UWorld* World = GetWorld();
+	if (!Chart || !World)
+	{
+		return;
+	}
+	const FVector2f Size = FVector2f(AllottedGeometry.GetLocalSize());
+	const FVector2f Centre = Size * 0.5f;
+	const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FontSize);
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	auto CentredText = [&](const FString& S, float Y, const FLinearColor& Col)
+	{
+		const FVector2f TS = Measure->Measure(S, Font);
+		FSlateDrawElement::MakeText(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(TS, FSlateLayoutTransform(FVector2f(Centre.X - TS.X * 0.5f, Y))),
+			S, Font, ESlateDrawEffect::None, Col);
+	};
+
+	const float Alpha = Character.GetSpyglassAlpha();
+	if (Alpha > 0.01f)
+	{
+		// Dark surround outside the glass's circle (boxes either side, a ring of lines filling the corners), brass rim.
+		const float R = Size.Y * SpyglassCircle * 0.5f;
+		FLinearColor Dark = SpyglassSurroundColor;
+		Dark.A *= Alpha;
+		auto Box = [&](const FVector2f& Pos, const FVector2f& BoxSize)
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(BoxSize, FSlateLayoutTransform(Pos)), White, ESlateDrawEffect::None, Dark);
+		};
+		Box(FVector2f(0.f, 0.f), FVector2f(Centre.X - R, Size.Y));
+		Box(FVector2f(Centre.X + R, 0.f), FVector2f(Size.X - Centre.X - R, Size.Y));
+		Box(FVector2f(Centre.X - R, 0.f), FVector2f(2.f * R, FMath::Max(0.f, Centre.Y - R)));
+		Box(FVector2f(Centre.X - R, Centre.Y + R), FVector2f(2.f * R, FMath::Max(0.f, Size.Y - Centre.Y - R)));
+		// Corners between the square and the circle: concentric rings out to the square's corner.
+		constexpr int32 Segs = 64;
+		const float Thick = 8.f;
+		for (float Ring = R + Thick * 0.5f; Ring < R * 1.42f + Thick; Ring += Thick * 0.9f)
+		{
+			TArray<FVector2f> Pts;
+			for (int32 i = 0; i <= Segs; ++i)
+			{
+				const float A = UE_TWO_PI * i / Segs;
+				Pts.Add(Centre + FVector2f(FMath::Cos(A), FMath::Sin(A)) * Ring);
+			}
+			FSlateDrawElement::MakeLines(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(), Pts, ESlateDrawEffect::None, Dark, true, Thick);
+		}
+		TArray<FVector2f> Rim;
+		for (int32 i = 0; i <= Segs; ++i)
+		{
+			const float A = UE_TWO_PI * i / Segs;
+			Rim.Add(Centre + FVector2f(FMath::Cos(A), FMath::Sin(A)) * R);
+		}
+		FLinearColor RimColor = BrassColor;
+		RimColor.A *= Alpha;
+		FSlateDrawElement::MakeLines(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(), Rim, ESlateDrawEffect::None, RimColor, true, 4.f);
+
+		// Sighting progress under the glass.
+		if (const ATBIsland* Target = Chart->GetSightingTarget(); Target && Character.IsSpyglassZoomed())
+		{
+			const float P = Chart->GetSightingProgress();
+			const FString S = P >= 1.f
+				? FText::Format(NSLOCTEXT("TBOnFootHUD", "InGlass", "{0} - charted"), Target->GetDisplayName()).ToString()
+				: FText::Format(NSLOCTEXT("TBOnFootHUD", "Sighting", "Sighting {0}..."), Target->GetDisplayName()).ToString();
+			CentredText(S, Centre.Y + R * 0.75f, TextColor);
+			if (P < 1.f)
+			{
+				const FVector2f Bar(160.f, HoldBarHeight);
+				FSlateDrawElement::MakeBox(OutDrawElements, Layer + 2, AllottedGeometry.ToPaintGeometry(FVector2f(Bar.X * P, Bar.Y),
+					FSlateLayoutTransform(FVector2f(Centre.X - Bar.X * 0.5f, Centre.Y + R * 0.75f + FontSize * 1.6f))), White, ESlateDrawEffect::None, HoldColor);
+			}
+		}
+	}
+
+	// "Charted Tidewright isle", under the camp toast's place (the glass says so itself while it is up).
+	const float Since = World->GetTimeSeconds() - Chart->GetLastNewlyChartedTime();
+	if (Alpha <= 0.01f && Since >= 0.f && Since < ChartedToastTime)
+	{
+		CentredText(FText::Format(NSLOCTEXT("TBOnFootHUD", "Charted", "Charted {0}"), Chart->GetLastNewlyChartedName()).ToString(),
+			CampToastOffsetY + CampToastFontSize * 1.8f, KeyColor);
+	}
+}
+
 
 #undef LOCTEXT_NAMESPACE

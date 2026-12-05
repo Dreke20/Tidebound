@@ -1,5 +1,6 @@
 #include "World/TBIsland.h"
 #include "World/TBIslandData.h"
+#include "World/TBChartSubsystem.h"
 #include "World/TBCurrentManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -91,6 +92,11 @@ bool ATBIsland::IsWatched() const
 	if (!World || !IslandData)
 	{
 		return false;
+	}
+	// Seen right now (the spyglass reaches past DriftFreezeRadius): you never see an island move.
+	if (const UTBChartSubsystem* Chart = World->GetSubsystem<UTBChartSubsystem>(); Chart && Chart->IsBeingWatched(this))
+	{
+		return true;
 	}
 	const float RadiusSq = FMath::Square(IslandData->DriftFreezeRadius);
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)

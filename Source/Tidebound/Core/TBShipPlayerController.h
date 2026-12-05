@@ -10,6 +10,7 @@ struct FInputActionValue;
 class ATBShip;
 class UTBShipHUDWidget;
 class UTBOnFootHUDWidget;
+class UTBChartWidget;
 class ATBCharacter;
 
 /**
@@ -76,6 +77,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Build")
 	TObjectPtr<UInputAction> CancelAction;
 
+	/** Hold to raise the spyglass on foot (RMB outside build mode, LT). Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> SpyglassAction;
+
+	/** Open / close the chart (M, gamepad View); mapped in both IMC_OnFoot and IMC_Ship. Phase 3. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ChartAction;
+
 	/** First / third person (V, right stick click). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> ToggleViewAction;
@@ -140,6 +149,23 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
 	TObjectPtr<UTBOnFootHUDWidget> OnFootHUDWidget;
 
+	/** The chart (WBP_Chart), full screen over the running game while open. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBChartWidget> ChartWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
+	TObjectPtr<UTBChartWidget> ChartWidget;
+
+public:
+	/** Open or close the chart: shows the cursor for drawing a course; the game keeps running. */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void SetChartOpen(bool bOpen);
+
+	UFUNCTION(BlueprintPure, Category = "HUD")
+	bool IsChartOpen() const { return bChartOpen; }
+
+protected:
+
 private:
 	ATBShip* GetShip() const;
 	ATBCharacter* GetCharacter() const;
@@ -175,4 +201,11 @@ private:
 	void OnFire(const FInputActionValue& Value);
 	void OnRepair(const FInputActionValue& Value);
 	void OnWeighAnchor(const FInputActionValue& Value);
+	void OnSpyglassStarted(const FInputActionValue& Value);
+	void OnSpyglassCompleted(const FInputActionValue& Value);
+	void OnChart(const FInputActionValue& Value);
+
+	bool bChartOpen = false;
+	/** RMB both leaves build mode and raises the spyglass: the press that left build mode doesn't also raise it. */
+	bool bSpyglassBlockedUntilRelease = false;
 };

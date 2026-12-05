@@ -173,6 +173,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build", meta = (ClampMin = "0", Units = "Seconds"))
 	float CampToastTime = 6.f;
 
+	/** "Charted Tidewright isle" shows this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Chart", meta = (ClampMin = "0", Units = "Seconds"))
+	float ChartedToastTime = 5.f;
+
+	/** The spyglass's view circle, as a share of the screen height. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Chart", meta = (ClampMin = "0.1", ClampMax = "1"))
+	float SpyglassCircle = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Chart")
+	FLinearColor SpyglassSurroundColor = FLinearColor(0.02f, 0.015f, 0.01f, 1.f);
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD|Build", meta = (ClampMin = "6"))
 	int32 CampToastFontSize = 26;
 
@@ -186,6 +197,9 @@ private:
 
 	/** "Camp established" for a while after tier 1 is reached. */
 	void PaintCampToast(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
+
+	/** Spyglass (Phase 3 spec 8): the glass's rim and dark surround, and "Sighting ..." progress; "Charted ..." after. */
+	void PaintSpyglass(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;
 
 	/** Draws the vitals gauges and the Wet mark. */
 	void PaintVitals(const ATBCharacter& Character, const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 Layer) const;

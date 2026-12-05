@@ -56,6 +56,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character|Camera")
 	bool IsThirdPerson() const { return bThirdPerson; }
 
+	/** Raise or lower the spyglass (Phase 3 spec 8; held on RMB / LT). Refused in build mode or while dead. Local view only. */
+	UFUNCTION(BlueprintCallable, Category = "Character|Spyglass")
+	void SetSpyglass(bool bRaise);
+
+	UFUNCTION(BlueprintPure, Category = "Character|Spyglass")
+	bool IsSpyglassRaised() const { return bSpyglass; }
+
+	/** Fully zoomed in (sighting through the glass counts from here). */
+	UFUNCTION(BlueprintPure, Category = "Character|Spyglass")
+	bool IsSpyglassZoomed() const { return bSpyglass && SpyglassAlpha >= 0.95f; }
+
+	/** 0 = no spyglass .. 1 = fully zoomed (for the HUD's glass mask). */
+	float GetSpyglassAlpha() const { return SpyglassAlpha; }
+
 	UTBCharacterMovementComponent* GetTBMovement() const;
 	const UTBCharacterData* GetCharacterData() const { return CharacterData; }
 
@@ -243,6 +257,8 @@ private:
 	float OffShipTime = 0.f;
 
 	bool bThirdPerson = false;
+	bool bSpyglass = false;
+	float SpyglassAlpha = 0.f;
 	float ViewAlpha = 0.f; // 0 = first person, 1 = third person (linear; eased when applied)
 	bool bBodyHidden = false;
 };

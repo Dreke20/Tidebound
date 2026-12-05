@@ -94,6 +94,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD", meta = (ClampMin = "0", ClampMax = "1"))
 	float IronsEfficiency = 0.05f;
 
+	/** The chart's course bearing, as a tick on the dial rim. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD")
+	FLinearColor CourseColor = FLinearColor(0.95f, 0.3f, 0.2f, 1.f);
+
+	/** "Charted Tidewright isle" shows this long. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD", meta = (ClampMin = "0", Units = "Seconds"))
+	float ChartedNoticeTime = 5.f;
+
 	/** After "Anchored off ...": how to weigh from the helm. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD")
 	FText WeighHint = NSLOCTEXT("TBShipHUD", "WeighHint", "hold T to weigh");

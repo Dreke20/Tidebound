@@ -20,6 +20,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "General")
 	FText DisplayName;
 
+	/** Seen unaided within this distance (to the island's nearest edge, in the view cone; no line-of-sight trace), it is charted. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chart", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SightRange = 80000.f;
+
 	// ---- Drift (only while no player is near) ----
 
 	/** Share of the sea current (ATBCurrentManager) the island drifts with. 0 = never drifts. */

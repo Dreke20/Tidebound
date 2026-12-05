@@ -7,6 +7,7 @@
 #include "Characters/TBCharacter.h"
 #include "Survival/TBVitalsComponent.h"
 #include "Interaction/TBAnchorComponent.h"
+#include "World/TBChartSubsystem.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -110,6 +111,14 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 	Lines(TArray<FVector2f>{ C + FVector2f(0.f, -H), C + FVector2f(W, -H * 0.3f), C + FVector2f(W, H), C + FVector2f(-W, H), C + FVector2f(-W, -H * 0.3f), C + FVector2f(0.f, -H) },
 		DialColor, 2.f);
 
+	// Course tick (Phase 3 spec 8): the chart's course bearing, relative to the bow, on the rim.
+	const UTBChartSubsystem* Chart = UTBChartSubsystem::Get(Ship);
+	if (Chart && Chart->HasCourse())
+	{
+		const FVector2f CDir = BearingDir(Chart->GetCourseBearing() - Ship->GetActorRotation().Yaw);
+		Lines(TArray<FVector2f>{ C + CDir * (R - 10.f), C + CDir * (R + 12.f) }, CourseColor, 5.f);
+	}
+
 	// Wind arrow: from the rim (where the wind comes from) pointing in toward the ship.
 	const float Eff = Sails->GetEfficiency();
 	const FLinearColor ArrowColor = FLinearColor::LerpUsingHSV(IronsColor, ReachColor, FMath::Clamp(Eff, 0.f, 1.f));
@@ -149,6 +158,11 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 		{
 			Notices.Emplace(TEXT("Sails straining at the anchor"), IronsColor);
 		}
+	}
+	// Newly charted.
+	if (Chart && Ship->GetWorld()->GetTimeSeconds() - Chart->GetLastNewlyChartedTime() < ChartedNoticeTime)
+	{
+		Notices.Emplace(FText::Format(NSLOCTEXT("TBShipHUD", "Charted", "Charted {0}"), Chart->GetLastNewlyChartedName()).ToString(), AimTextColor);
 	}
 	// Touching bottom.
 	if (const UTBShipMovementComponent* Move = Ship->GetShipMovement())

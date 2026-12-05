@@ -9,6 +9,7 @@
 #include "InputMappingContext.h"
 #include "UI/TBShipHUDWidget.h"
 #include "UI/TBOnFootHUDWidget.h"
+#include "UI/TBChartWidget.h"
 #include "Interaction/TBHelmComponent.h"
 #include "Building/TBBuildComponent.h"
 #include "Interaction/TBAnchorComponent.h"
@@ -20,6 +21,7 @@ ATBShipPlayerController::ATBShipPlayerController()
 	bShowMouseCursor = false;
 	HUDWidgetClass = UTBShipHUDWidget::StaticClass();
 	OnFootHUDWidgetClass = UTBOnFootHUDWidget::StaticClass();
+	ChartWidgetClass = UTBChartWidget::StaticClass();
 }
 
 void ATBShipPlayerController::BeginPlay()
@@ -49,6 +51,14 @@ void ATBShipPlayerController::BeginPlay()
 			{
 				OnFootHUDWidget->SetInteractAction(InteractAction);
 				OnFootHUDWidget->AddToViewport();
+			}
+		}
+		if (ChartWidgetClass)
+		{
+			ChartWidget = CreateWidget<UTBChartWidget>(this, ChartWidgetClass);
+			if (ChartWidget)
+			{
+				ChartWidget->AddToViewport(10); // above the HUDs; collapsed until opened
 			}
 		}
 	}
@@ -144,6 +154,16 @@ void ATBShipPlayerController::SetupInputComponent()
 	if (CancelAction)
 	{
 		EIC->BindAction(CancelAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnCancel);
+	}
+	if (SpyglassAction)
+	{
+		EIC->BindAction(SpyglassAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnSpyglassStarted);
+		EIC->BindAction(SpyglassAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnSpyglassCompleted);
+		EIC->BindAction(SpyglassAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnSpyglassCompleted);
+	}
+	if (ChartAction)
+	{
+		EIC->BindAction(ChartAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnChart);
 	}
 	if (ToggleViewAction)
 	{
@@ -263,6 +283,7 @@ void ATBShipPlayerController::OnBuild(const FInputActionValue& Value)
 {
 	if (ATBCharacter* Char = GetCharacter())
 	{
+		Char->SetSpyglass(false);
 		Char->GetBuild()->CycleBuildMode();
 	}
 }
@@ -289,6 +310,10 @@ void ATBShipPlayerController::OnCancel(const FInputActionValue& Value)
 {
 	if (ATBCharacter* Char = GetCharacter())
 	{
+		if (Char->GetBuild()->IsBuilding())
+		{
+			bSpyglassBlockedUntilRelease = true; // the same RMB press raises the spyglass
+		}
 		Char->GetBuild()->CancelBuild();
 	}
 }
@@ -350,7 +375,7 @@ void ATBShipPlayerController::OnLook(const FInputActionValue& Value)
 {
 	ATBShip* Ship = GetShip();
 	ATBCharacter* Char = GetCharacter();
-	if (!Ship && !Char)
+	if ((!Ship && !Char) || bChartOpen)
 	{
 		return;
 	}
@@ -434,5 +459,63 @@ void ATBShipPlayerController::OnWeighAnchor(const FInputActionValue& Value)
 	{
 		const float Seconds = FMath::Max(Data->WeighTime * Data->HelmWeighScale, 0.1f);
 		Anchor->AddWeighProgress(GetWorld()->GetDeltaSeconds() / Seconds);
+	}
+}
+
+void ATBShipPlayerController::OnSpyglassStarted(const FInputActionValue& Value)
+{
+	ATBCharacter* Char = GetCharacter();
+	if (Char && !bSpyglassBlockedUntilRelease && !bChartOpen && !Char->GetBuild()->IsBuilding())
+	{
+		Char->SetSpyglass(true);
+	}
+}
+
+void ATBShipPlayerController::OnSpyglassCompleted(const FInputActionValue& Value)
+{
+	bSpyglassBlockedUntilRelease = false;
+	if (ATBCharacter* Char = GetCharacter())
+	{
+		Char->SetSpyglass(false);
+	}
+}
+
+void ATBShipPlayerController::OnChart(const FInputActionValue& Value)
+{
+	SetChartOpen(!bChartOpen);
+}
+
+void ATBShipPlayerController::SetChartOpen(bool bOpen)
+{
+	if (!ChartWidget || bOpen == bChartOpen)
+	{
+		return;
+	}
+	bChartOpen = bOpen;
+	ChartWidget->ResetPending();
+	ChartWidget->SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	for (UUserWidget* Hud : { static_cast<UUserWidget*>(HUDWidget.Get()), static_cast<UUserWidget*>(OnFootHUDWidget.Get()) })
+	{
+		if (Hud)
+		{
+			Hud->SetVisibility(bOpen ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		}
+	}
+	SetShowMouseCursor(bOpen);
+	if (bOpen)
+	{
+		if (ATBCharacter* Char = GetCharacter())
+		{
+			Char->SetSpyglass(false);
+		}
+		// Keys still reach the game (M closes it, the ship keeps sailing); the mouse draws on the chart.
+		FInputModeGameAndUI Mode;
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(false);
+		SetInputMode(Mode);
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
 	}
 }
