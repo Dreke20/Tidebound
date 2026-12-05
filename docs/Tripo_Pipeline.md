@@ -80,6 +80,8 @@ Dreke's Studio has no Edit Image option, so when there's no clean single-object 
 - describes materials from KF11 and the shape from the concept sheet (KF05 for the town, KF09 for deck props);
 - ends with the shared style line: *"painterly stylized realism, hand-painted textures, slightly exaggerated proportions, 17th-century Age of Sail, isolated object, no ground, no people"*.
 
+**Preferred: Text to Image first, then Image to 3D.** Run the prompt through Studio's **Text to Image**. Dreke saves the picture to `GeneratedAssets\References\<Group>\REF_<Name>.png`, and Claude checks it against the concept sheet (style, shape, one object, nothing cut off) before any 3D credits are spent. If it's right, use it for Image to 3D (§3). If not, adjust the prompt and generate the image again: a cheap retry instead of a 45-credit one.
+
 Keep the same settings as Image to 3D wherever Studio offers them: H3.5 Preview, texture on with 2K PBR, Ultra Mesh, 4K and Generate in Parts off, 1 variant.
 
 ### 4. Dreke saves the raw GLB
