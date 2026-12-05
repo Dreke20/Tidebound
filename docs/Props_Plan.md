@@ -133,4 +133,5 @@ Draft, 2026-12-05. Everything here is **placeholder art** (`docs/Art_Status.md`)
 
 - **Real cost (2026-12-05):** about **70 credits** per 3D model, not 45 (the dock section cost 70). 1,600 credits is about **22 models**. So Tripo is kept for what needs to look rich: buildings 8, 10–14, 18–19 (one shared hall shell for 15–17), and props 7, 25–27, 29, 31, 36–37. Claude builds the simple ones in Blender with the dock-section wood texture, at no credit cost: 2–6, 21–24, 28, 30, 32–35, 38–39.
 - **Done:** #1 dock section (70 credits): `GeneratedAssets/Models/GameReady/SM_DockSection_LOD0/1`, 4 m square, 12k tris. Before import: trim the corner posts flush with the deck.
+- **Done:** #10 harbour master's office: `SM_Bld_HarbourMaster_LOD0/1`, 9 m tall, about 6 × 6 m, 20k / 8k tris. It's a solid shell: its counter goes at the front door (outside), or a greybox room is cut in behind the door.
 - **Text to Image tips:** say "standing directly on flat ground, no platform, no dock, no fence" for buildings; Studio's downloads are WebP, so check the extension (Claude converts them to PNG).
