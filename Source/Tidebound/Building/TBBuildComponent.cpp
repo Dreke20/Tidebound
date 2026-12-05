@@ -212,7 +212,7 @@ bool UTBBuildComponent::CheckPlacement(const UTBBuildableData* Buildable, const 
 	{
 		Params.AddIgnoredActor(GhostActor);
 	}
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, 100.f), Location - FVector(0.f, 0.f, 300.f), ECC_Visibility, Params))
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, GroundProbeUp), Location - FVector(0.f, 0.f, GroundProbeDown), ECC_Visibility, Params))
 	{
 		OutReason = LOCTEXT("NoGround", "Look at the ground");
 		return false;
@@ -315,7 +315,7 @@ bool UTBBuildComponent::CheckWaterline(const UTBBuildableData* Buildable, const 
 	auto SeaBed = [&](const FVector& Point, float& OutBedZ, AActor*& OutActor)
 	{
 		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(Point.X, Point.Y, Sea + 300.f), FVector(Point.X, Point.Y, Sea - Buildable->RaftMaxDepth - 1.f),
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(Point.X, Point.Y, Sea + SeaBedProbeUp), FVector(Point.X, Point.Y, Sea - Buildable->RaftMaxDepth - 1.f),
 			ECC_Visibility, Params))
 		{
 			return false;
@@ -381,7 +381,7 @@ bool UTBBuildComponent::CheckWaterline(const UTBBuildableData* Buildable, const 
 			const float Angle = UE_TWO_PI * i / Ring;
 			const FVector Point = OutGround + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Out;
 			FHitResult Hit;
-			bShore = GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0.f, 0.f, 2000.f), Point, ECC_Visibility, Params)
+			bShore = GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0.f, 0.f, ShoreProbeUp), Point, ECC_Visibility, Params)
 				&& Cast<ATBIsland>(Hit.GetActor()) != nullptr;
 		}
 	}

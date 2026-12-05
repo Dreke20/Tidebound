@@ -132,6 +132,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "MetersPerSecond"))
 	float MinImpactSpeed = 0.2f;
 
+	/** A frame's move may lift the hull at most this far above both its start height and its float height (no climbing a shelf). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Collision", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GroundedLiftTolerance = 5.f;
+
 	/** An anchored ship further than its rode from the anchor (the island stepped, or it was moved) is pulled back at this many m/s per m too far. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0"))
 	float RodePullBackRate = 0.5f;
@@ -143,6 +147,14 @@ public:
 	/** Swing toward bow-to-current at this many deg/s per degree off (capped by AnchorSwingSpeed). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0"))
 	float AnchorSwingGain = 0.3f;
+
+	/** Below this current an anchored ship doesn't swing (no clear up-current direction). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Anchor", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float AnchorSwingMinCurrent = 0.02f;
+
+	/** Seconds between looks for the level's current manager while none is found. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Current", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float CurrentSearchInterval = 5.f;
 
 	/** tb.Refloat searches this far from the ship for open water. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Grounding", meta = (ClampMin = "0", Units = "Centimeters"))

@@ -49,6 +49,12 @@ void ATBFirePit::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	const bool bFlooded = UpdateFlooded();
+	FireLight->SetVisibility(!bFlooded); // the sea put it out
+	if (bFlooded)
+	{
+		return;
+	}
 	FlickerTime += DeltaSeconds * FlickerSpeed;
 	const float Flicker = FMath::PerlinNoise1D(FlickerTime) * 2.f; // roughly -1..1
 	FireLight->SetIntensity(BaseIntensity * (1.f + FlickerAmount * Flicker));
@@ -88,7 +94,7 @@ UTBResourceData* ATBFirePit::FindRaw(const ATBCharacter* Character) const
 
 bool ATBFirePit::CanUseAction(ETBCampAction Action, const ATBCharacter* Character) const
 {
-	return Action == ETBCampAction::Cook && FindRaw(Character) != nullptr;
+	return Action == ETBCampAction::Cook && !IsFlooded() && FindRaw(Character) != nullptr;
 }
 
 FText ATBFirePit::GetActionPrompt(ETBCampAction Action, const ATBCharacter* Character) const
@@ -136,7 +142,7 @@ ATBLeanTo::ATBLeanTo()
 void ATBLeanTo::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (IsGhost() || !HasAuthority())
+	if (IsGhost() || !HasAuthority() || UpdateFlooded())
 	{
 		return;
 	}
@@ -159,7 +165,7 @@ FTransform ATBLeanTo::GetRespawnTransform() const
 
 bool ATBLeanTo::CanUseAction(ETBCampAction Action, const ATBCharacter* Character) const
 {
-	return Action == ETBCampAction::Rest && Character;
+	return Action == ETBCampAction::Rest && Character && !IsFlooded();
 }
 
 FText ATBLeanTo::GetActionPrompt(ETBCampAction Action, const ATBCharacter* Character) const
@@ -269,7 +275,10 @@ void ATBRainCatcher::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ATBRainCatcher::Collect()
 {
-	Stored = FMath::Min(Stored + 1, RainCatchCap);
+	if (!UpdateFlooded())
+	{
+		Stored = FMath::Min(Stored + 1, RainCatchCap);
+	}
 }
 
 bool ATBRainCatcher::CanUseAction(ETBCampAction Action, const ATBCharacter* Character) const

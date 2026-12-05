@@ -480,13 +480,39 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
       - a full playthrough, step by step, by hand;
       - the Free Captains sloop firing back (it uses `BP_TargetShipAI`'s fire-back, unchanged).
     - The wake-up view faces the beach log at the respawn point; its yaw comes from the `OnFootStart` log.
-- [ ] T9 Edge cases:
+- [x] T9 Edge cases:
   - an anchored ship when its island steps; a tremor under a building ghost;
   - death at sea, and the satchel in the water;
   - building near the waterline after a tremor; grounding at speed;
   - the chart while at the helm;
   - the Free Captains sloop firing while you are on foot on the raft;
   - remaining magic numbers into data.
+  - Done 2026-12-04 (each case tested in PIE with scripted commands):
+    - **Anchored ship when its island steps:** the rode only pulled the ship back at 2 m/s, and the island steps without a sweep, so it could land on the hull. Now a drift step carries ships anchored off that island by the same offset (`ATBIsland::Step`). A tremor (straight down) leaves them afloat. Tested: `tb.DriftStep` moves the Free Captains sloop with Tidewright, still within its rode.
+    - **Tremor under a build ghost:** no change needed. The ghost re-traces the ground every frame, and `PlacePiece` checks again at the dropped height.
+    - **Building near the waterline after a tremor:** the placement checks were already live. The real gap was pieces already built: Wreckfall sinks 25 cm a tremor, up to 6 m.
+      - New `ATBCampPiece::IsFlooded` (calm sea above the base by more than `FloodDepth`).
+      - A flooded fire pit goes out (no light, warmth or cooking) and no longer counts for tier 1.
+      - A flooded lean-to gives no shelter or rest and is not a respawn point. A flooded rain catcher catches nothing.
+      - Tested: a fire pit built at the waterline floods after 2 m of tremors (logged once).
+    - **Death at sea, and the satchel:** the beach log (`OnFootStart`) stands only 48 cm above the sea, so after two tremors you woke in the sea. `ATBCharacter::FindDryGround` now moves a respawn or wake spot that is under the sea, or within `RespawnMinAboveSea` (60 cm) of it. It searches from the spot toward the island's middle, in `RespawnSearchStep` steps, on ground no steeper than `RespawnMaxSlopeDeg`. A flooded lean-to falls back to the beach.
+      - Tested: died at sea after 2 m of sinking. The satchel floated where you died; you woke 27 m inland. A swimmer can hold E on the floating satchel and gets everything back.
+    - **Grounding at speed:** a hull driven onto Tidewright's steep shelf rode up it, about 2 m above the sea and climbing. A wave lifted it, the bed stopped it coming down, and pushing out of the slope lifted it further.
+      - Now a frame's move may not leave the hull higher than both its start and its float height (`GroundedLiftTolerance`). It is never pushed down: pushing it down buried the raft's bow and let it plough up the beach.
+      - Tested: the sloop at 1.9 m/s stops at the shelf and stays near the sea, at most sitting at crest height as a trough passes. The raft still stops on the east beach.
+      - Grounding still does no hull damage. That would be a design change, so it's left for Rod.
+    - **The chart while at the helm:** dying at the helm with the chart open now closes it (the fade would otherwise sit under it). Opening it at the helm keeps working.
+    - **The Free Captains sloop firing while you are on foot on the raft:**
+      - Fire back used to aim at the player's pawn, so it shot at you on its own deck or ashore.
+      - Now it aims at the player's ship: the one they steer, or the deck they stand on.
+      - It holds fire at swimmers, people ashore and its own deck.
+      - Tested: on foot on the raft 150 m abeam, it fires at the raft. Aboard it, or swimming, it holds fire.
+    - **Magic numbers into data:**
+      - `UTBCharacterData::FullAbove` (eating or drinking refused when full).
+      - `UTBShipMovementComponent::AnchorSwingMinCurrent`, `CurrentSearchInterval`, `GroundedLiftTolerance`.
+      - `UTBBuildComponent::GroundProbeUp/Down`, `SeaBedProbeUp`, `ShoreProbeUp`.
+      - The respawn search values above, and `ATBCampPiece::FloodDepth`.
+      - Left as code: unit conversions, debug-draw sizes, HUD pixel layout, and `Data ? Data->X : default` fallbacks.
 - [ ] **GATE: stop. Rod and a friend each play the prologue start to end.**
 
 ---

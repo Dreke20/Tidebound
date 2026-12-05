@@ -137,6 +137,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0"))
 	float HealthRegen = 0.5f;
 
+	/** Eating or drinking is refused while hunger / thirst is at least this (you are full). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0", ClampMax = "100"))
+	float FullAbove = 99.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival", meta = (ClampMin = "0", ClampMax = "100"))
 	float RespawnHunger = 50.f;
 
@@ -187,6 +191,19 @@ public:
 	/** Without a lean-to you respawn on the actor with this tag (the start beach). None found: the home ship. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death")
 	FName StartBeachTag = TEXT("OnFootStart");
+
+	/** A respawn spot must stand at least this far above the calm sea. If the island sank it under, you wake on the first
+	 *  dry ground found walking from it toward the island's middle. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death", meta = (Units = "Centimeters"))
+	float RespawnMinAboveSea = 60.f;
+
+	/** Spacing of that search for dry ground. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death", meta = (ClampMin = "10", Units = "Centimeters"))
+	float RespawnSearchStep = 250.f;
+
+	/** Ground steeper than this is passed over in that search. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Death", meta = (ClampMin = "0", ClampMax = "89", Units = "Degrees"))
+	float RespawnMaxSlopeDeg = 40.f;
 
 	/** Seconds to hold the interact key to gather from a resource node (Phase 3 spec 4.2), unless the node sets its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = "0", Units = "Seconds"))

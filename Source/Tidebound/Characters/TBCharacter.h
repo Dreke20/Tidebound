@@ -239,6 +239,9 @@ private:
 	/** The land respawn spot (respawn point, else the start beach). False if there is none in this level. */
 	bool FindLandRespawn(FVector& OutLocation, float& OutYaw) const;
 
+	/** If InOutLocation (capsule centre) is under the sea or too near it, move it to dry ground inland of Point. */
+	void FindDryGround(const AActor& Point, FVector& InOutLocation) const;
+
 	/** Authority: stand at Location (a land respawn or stranded wake-up). */
 	void PlaceOnLand(const FVector& Location, float Yaw);
 

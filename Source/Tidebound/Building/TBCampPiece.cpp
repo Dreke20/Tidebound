@@ -6,6 +6,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "World/TBWaterQuery.h"
+#include "WaterBodyComponent.h"
+#include "Tidebound.h"
 
 ATBCampPiece::ATBCampPiece()
 {
@@ -90,6 +93,31 @@ void ATBCampPiece::SetGhostColor(const FLinearColor& Color)
 	}
 }
 
+bool ATBCampPiece::IsFlooded() const
+{
+	if (bGhost)
+	{
+		return false;
+	}
+	if (!OceanBody.IsValid())
+	{
+		OceanBody = TBWater::FindOceanBody(GetWorld());
+	}
+	const FVector Base = GetActorLocation();
+	return TBWater::SampleCalmHeight(OceanBody.Get(), Base, -1.e6f) > Base.Z + FloodDepth;
+}
+
+bool ATBCampPiece::UpdateFlooded()
+{
+	const bool bFlooded = IsFlooded();
+	if (bFlooded != bWasFlooded)
+	{
+		bWasFlooded = bFlooded;
+		UE_LOG(LogTidebound, Log, TEXT("%s is %s"), *GetName(), bFlooded ? TEXT("flooded: the sea has reached it") : TEXT("clear of the sea again"));
+	}
+	return bFlooded;
+}
+
 void ATBCampPiece::GetCharactersNear(const FVector& Point, float Radius, TArray<ATBCharacter*>& Out) const
 {
 	for (TActorIterator<ATBCharacter> It(GetWorld()); It; ++It)
@@ -109,7 +137,7 @@ bool ATBCampPiece::FindTier1Camp(const UWorld* World, FVector* OutCentre)
 	}
 	for (TActorIterator<ATBFirePit> Fire(World); Fire; ++Fire)
 	{
-		if (Fire->IsGhost())
+		if (Fire->IsGhost() || Fire->IsFlooded())
 		{
 			continue;
 		}
@@ -118,7 +146,7 @@ bool ATBCampPiece::FindTier1Camp(const UWorld* World, FVector* OutCentre)
 		bool bLeanTo = false, bChest = false, bRain = false;
 		for (TActorIterator<ATBCampPiece> It(World); It; ++It)
 		{
-			if (It->IsGhost() || FVector::DistSquared(It->GetActorLocation(), Centre) > RadiusSq)
+			if (It->IsGhost() || It->IsFlooded() || FVector::DistSquared(It->GetActorLocation(), Centre) > RadiusSq)
 			{
 				continue;
 			}

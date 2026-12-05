@@ -52,7 +52,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI")
 	bool bHoldAtAnchor = false;
 
-	/** Fire at the player when they are in a broadside's arc and range. */
+	/** Fire at the player's ship (the one they steer or stand on) when it is in a broadside's arc and range. Not at swimmers, people ashore, or its own deck. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI|Fire Back")
 	bool bFireBack = false;
 

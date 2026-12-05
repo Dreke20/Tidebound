@@ -120,7 +120,8 @@ bool UTBVitalsComponent::Consume(bool bFood)
 		return false;
 	}
 	float& Stat = bFood ? Hunger : Thirst;
-	if (Stat >= 99.f)
+	const UTBCharacterData* Data = GetData();
+	if (Stat >= (Data ? Data->FullAbove : 99.f)) // too full to eat or drink
 	{
 		return false;
 	}

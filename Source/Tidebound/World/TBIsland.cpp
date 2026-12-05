@@ -2,6 +2,8 @@
 #include "World/TBIslandData.h"
 #include "World/TBChartSubsystem.h"
 #include "World/TBCurrentManager.h"
+#include "Ships/TBShip.h"
+#include "Interaction/TBAnchorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Camera/CameraShakeBase.h"
@@ -209,4 +211,24 @@ void ATBIsland::Step(const FVector& Offset)
 	// No sweep: the island goes where the sea takes it. Characters standing on it follow it as their movement base;
 	// attached camp pieces and props move with the root.
 	SetActorLocation(GetActorLocation() + Offset, /*bSweep*/ false, nullptr, ETeleportType::None);
+
+	// Ships anchored off it keep their place on the rode: a drift step takes them along, so the island can't land on a
+	// hull and the rode doesn't have to haul the ship back across the step. A tremor (straight down) leaves them afloat.
+	const FVector Flat(Offset.X, Offset.Y, 0.f);
+	if (Flat.IsNearlyZero())
+	{
+		return;
+	}
+	for (TActorIterator<ATBShip> It(GetWorld()); It; ++It)
+	{
+		const UTBAnchorComponent* Anchor = It->GetAnchor();
+		if (Anchor && Anchor->IsAnchored() && Anchor->GetAnchorIsland() == this)
+		{
+			It->SetActorLocation(It->GetActorLocation() + Flat, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
+			if (bLogSteps)
+			{
+				UE_LOG(LogTidebound, Log, TEXT("%s: %s, anchored off it, moves with it"), *GetName(), *It->GetName());
+			}
+		}
+	}
 }

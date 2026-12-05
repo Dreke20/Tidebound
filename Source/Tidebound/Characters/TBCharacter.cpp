@@ -9,6 +9,7 @@
 #include "Interaction/TBInteractableComponent.h"
 #include "Interaction/TBInteractionSubsystem.h"
 #include "Interaction/TBHelmComponent.h"
+#include "Core/TBShipPlayerController.h"
 #include "Resources/TBInventoryComponent.h"
 #include "Resources/TBResourceData.h"
 #include "Resources/TBResourceNode.h"
@@ -400,6 +401,11 @@ bool ATBCharacter::FindLandRespawn(FVector& OutLocation, float& OutYaw) const
 {
 	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const AActor* Point = RespawnPoint.Get();
+	if (const ATBLeanTo* Flooded = Cast<ATBLeanTo>(Point); Flooded && Flooded->IsFlooded())
+	{
+		UE_LOG(LogTidebound, Log, TEXT("%s: the lean-to %s is flooded; waking at the start beach instead"), *GetName(), *Flooded->GetName());
+		Point = nullptr;
+	}
 	if (!Point && CharacterData && !CharacterData->StartBeachTag.IsNone())
 	{
 		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
@@ -428,7 +434,69 @@ bool ATBCharacter::FindLandRespawn(FVector& OutLocation, float& OutYaw) const
 	Point->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
 	OutLocation = Origin + FVector(0.f, 0.f, Extent.Z + HalfHeight + 5.f);
 	OutYaw = Point->GetActorRotation().Yaw;
+	FindDryGround(*Point, OutLocation);
 	return true;
+}
+
+void ATBCharacter::FindDryGround(const AActor& Point, FVector& InOutLocation) const
+{
+	if (!CharacterData)
+	{
+		return;
+	}
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const UWaterBodyComponent* Ocean = TBWater::FindOceanBody(GetWorld());
+	auto IsDry = [&](const FVector& Feet) { return Feet.Z - TBWater::SampleCalmHeight(Ocean, Feet, -1.e6f) >= CharacterData->RespawnMinAboveSea; };
+	if (IsDry(InOutLocation - FVector(0.f, 0.f, HalfHeight + 5.f)))
+	{
+		return;
+	}
+	// The island under the spot: the one it rides, else the nearest.
+	const ATBIsland* Island = nullptr;
+	for (const AActor* Parent = &Point; Parent && !Island; Parent = Parent->GetAttachParentActor())
+	{
+		Island = Cast<ATBIsland>(Parent);
+	}
+	float BestSq = UE_BIG_NUMBER;
+	for (TActorIterator<ATBIsland> It(GetWorld()); It && !Island; ++It)
+	{
+		const float DistSq = FVector::DistSquared2D(It->GetActorLocation(), InOutLocation);
+		if (DistSq < BestSq)
+		{
+			BestSq = DistSq;
+			Island = *It;
+		}
+	}
+	if (!Island)
+	{
+		return;
+	}
+	// Walk from the spot toward the island's middle; the first ground on the island high enough is it.
+	FVector Origin, Extent;
+	Island->GetActorBounds(/*bOnlyCollidingComponents*/ true, Origin, Extent);
+	const FVector2D From(InOutLocation), To(Island->GetActorLocation());
+	const float Length = FVector2D::Distance(From, To);
+	const int32 Steps = FMath::CeilToInt(Length / CharacterData->RespawnSearchStep);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TBDryGround), false, this);
+	for (int32 i = 1; i <= Steps; ++i)
+	{
+		const FVector2D XY = FMath::Lerp(From, To, FMath::Min(1.f, static_cast<float>(i) / Steps));
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(XY, Origin.Z + Extent.Z + 100.f), FVector(XY, Origin.Z - Extent.Z), ECC_Visibility, Params))
+		{
+			continue;
+		}
+		const AActor* Ground = Hit.GetActor();
+		const bool bOnIsland = Ground == Island || (Ground && Ground->GetAttachParentActor() == Island);
+		if (bOnIsland && Hit.ImpactNormal.Z >= FMath::Cos(FMath::DegreesToRadians(CharacterData->RespawnMaxSlopeDeg)) && IsDry(Hit.ImpactPoint))
+		{
+			UE_LOG(LogTidebound, Log, TEXT("%s: %s is under the sea; waking %.0f m inland"), *GetName(), *Point.GetName(),
+				FVector::Dist2D(InOutLocation, Hit.ImpactPoint) / 100.f);
+			InOutLocation = Hit.ImpactPoint + FVector(0.f, 0.f, HalfHeight + 5.f);
+			return;
+		}
+	}
+	UE_LOG(LogTidebound, Warning, TEXT("%s: no dry ground on %s for the respawn"), *GetName(), *Island->GetName());
 }
 
 bool ATBCharacter::WakeOnBeach()
@@ -488,6 +556,10 @@ void ATBCharacter::HandleDied(UTBVitalsComponent* DeadVitals)
 		{
 			Helm->LeaveHelm(/*bBlendView*/ false); // the player is possessing the ship: give them the character back
 		}
+	}
+	if (ATBShipPlayerController* PC = Cast<ATBShipPlayerController>(Controller))
+	{
+		PC->SetChartOpen(false); // dying with the chart open (at the helm) would leave it over the fade
 	}
 	HoldTarget.Reset();
 	DropSatchel();

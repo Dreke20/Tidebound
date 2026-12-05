@@ -107,6 +107,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "1"))
 	float LookTraceScale = 2.f;
 
+	/** Land pieces: the ground is looked for this far above and below the look point (a tremor may have dropped it). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build|Placement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GroundProbeUp = 100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build|Placement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float GroundProbeDown = 300.f;
+
+	/** Waterline pieces: sea-bed traces start this far above the calm sea. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build|Placement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SeaBedProbeUp = 300.f;
+
+	/** Waterline pieces: shore traces start this far above the sea (higher than any island). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build|Placement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ShoreProbeUp = 2000.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build")
 	FLinearColor GhostValidColor = FLinearColor(0.2f, 0.9f, 0.3f, 0.45f);
 

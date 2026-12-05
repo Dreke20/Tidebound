@@ -404,7 +404,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	{
 		// Lie bow-to-current: the bow turns to point up-current.
 		YawRate = 0.f;
-		if (CurrentDrift.SizeSquared2D() > FMath::Square(0.02f))
+		if (CurrentDrift.SizeSquared2D() > FMath::Square(AnchorSwingMinCurrent))
 		{
 			const float Target = FMath::RadiansToDegrees(FMath::Atan2(-CurrentDrift.Y, -CurrentDrift.X));
 			YawRate = FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw, Target) * AnchorSwingGain, -Data->AnchorSwingSpeed, Data->AnchorSwingSpeed);
@@ -469,6 +469,19 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 			FVector Flat = Delta;
 			Flat.Z = 0.0;
 			SlideAlongSurface(Flat, 1.f - Hit.Time, SlideNormal, Hit, /*bHandleImpact*/ false);
+		}
+	}
+
+	if (bControlEnabled)
+	{
+		// No climbing: a frame's move may not leave the hull higher than both where it started and where the sea holds it.
+		// Aground, pushing out of a sloping shelf (and slides along it) lift the hull a little every frame, so without
+		// this it ratchets up the slope. It is never pushed down, which would bury the bow and hide the bed from grounding.
+		const FVector Now = UpdatedComponent->GetComponentLocation();
+		const float Ceiling = FMath::Max(static_cast<float>(Location.Z), NewZ) + GroundedLiftTolerance;
+		if (Now.Z > Ceiling)
+		{
+			UpdatedComponent->SetWorldLocation(FVector(Now.X, Now.Y, Ceiling), /*bSweep*/ false, nullptr, ETeleportType::None);
 		}
 	}
 
@@ -552,7 +565,7 @@ FVector UTBShipMovementComponent::SampleCurrent(const FVector& Location, const U
 		{
 			return FVector::ZeroVector;
 		}
-		CurrentSearchTimer = 5.f;
+		CurrentSearchTimer = CurrentSearchInterval;
 		CurrentManager = ATBCurrentManager::Find(this);
 		if (!CurrentManager.IsValid())
 		{

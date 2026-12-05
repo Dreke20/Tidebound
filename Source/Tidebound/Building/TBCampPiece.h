@@ -70,6 +70,13 @@ public:
 	/** Authority. */
 	virtual bool UseAction(ETBCampAction Action, ATBCharacter* Character) { return false; }
 
+	/**
+	 * Under the sea: the calm sea stands more than FloodDepth above the piece's base (the island sank under it). A flooded
+	 * fire pit is out, a flooded lean-to is no shelter or respawn point, a flooded rain catcher catches nothing.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Camp")
+	bool IsFlooded() const;
+
 	/** True when a fire pit has a lean-to, chest and rain catcher within its CampRadius (tier 1). OutCentre = that fire pit. */
 	static bool FindTier1Camp(const UWorld* World, FVector* OutCentre = nullptr);
 
@@ -87,6 +94,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camp", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DefaultFootprintRadius = 100.f;
 
+	/** How far the calm sea may stand above the base before the piece counts as flooded. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camp", meta = (Units = "Centimeters"))
+	float FloodDepth = 0.f;
+
+	/** Logs the change once when the piece floods or dries (call from Tick). Returns IsFlooded(). */
+	bool UpdateFlooded();
+
 	/** Characters within Radius of Point (warmth from the fire and the lean-to). */
 	void GetCharactersNear(const FVector& Point, float Radius, TArray<ATBCharacter*>& Out) const;
 
@@ -98,6 +112,9 @@ private:
 	void ApplyGhost();
 
 	bool bGhost = false;
+	bool bWasFlooded = false;
+
+	mutable TWeakObjectPtr<class UWaterBodyComponent> OceanBody;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> GhostMaterialBase;

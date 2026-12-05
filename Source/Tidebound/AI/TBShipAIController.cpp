@@ -1,4 +1,5 @@
 ﻿#include "AI/TBShipAIController.h"
+#include "Characters/TBCharacter.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBSailComponent.h"
@@ -150,13 +151,21 @@ void ATBShipAIController::HoldAtAnchor(ATBShip& Ship)
 
 void ATBShipAIController::TryFireBack(ATBShip& Ship)
 {
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	const UTBShipData* Data = Ship.GetShipData();
-	if (!Player || Player == &Ship || !Data || Data->MuzzleSpeed <= 0.f)
+	if (!PlayerPawn || PlayerPawn == &Ship || !Data || Data->MuzzleSpeed <= 0.f)
 	{
 		return;
 	}
-	if (const ATBShip* PlayerShip = Cast<ATBShip>(Player); PlayerShip && !PlayerShip->IsAfloat())
+	// The target is the player's ship: the one they steer, or the deck they stand on (on foot on the raft). Not a
+	// swimmer, not someone ashore, and never its own deck (the player has boarded it).
+	const AActor* Player = Cast<ATBShip>(PlayerPawn);
+	if (const ATBCharacter* OnFoot = Cast<ATBCharacter>(PlayerPawn))
+	{
+		Player = OnFoot->GetCurrentShip();
+	}
+	const ATBShip* PlayerShip = Cast<ATBShip>(Player);
+	if (!PlayerShip || PlayerShip == &Ship || !PlayerShip->IsAfloat())
 	{
 		return;
 	}
