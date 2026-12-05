@@ -358,7 +358,7 @@ def delete_loose_and_tiny_islands(obj) -> dict:
     island_notes = []
 
     for start in list(bm.verts):
-        if start.index in visited or start.hide:
+        if not start.is_valid or start.index in visited or start.hide:  # removed with an earlier tiny island
             continue
         # BFS the connected component
         stack = [start]
