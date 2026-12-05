@@ -57,6 +57,10 @@ Playable maps still use greybox meshes — no final art until Dreke says otherwi
 Free assets or ones we create only — never paid, subscribed, or trialled. Full instructions: `docs/Asset_Sourcing.md`. Log every sourced asset in `docs/Asset_Licenses.md`. Do not let art sourcing derail the current phase; keep playable meshes greybox until Dreke says otherwise.
 Concept art for style, ships, factions, materials, lighting, and HUD is indexed in `docs/Asset_Sourcing.md` under **Concept art reference index** (files at `../ConceptArt`, not in the repo).
 
+## Art status: everything generated is placeholder
+
+All assets in `GeneratedAssets\` and anything made with Tripo or AI image tools are placeholder or test art, not final. Do not label them final, do not lock in the art direction from them, and do not build final-art-dependent systems around them. Keep them easy to swap: use soft references or data assets where practical, and name or folder them as placeholder (for example under `/Game/Placeholder/`, or with a note on the asset). Only Dreke can promote an asset to final. Record any promotion in `docs/Asset_Licenses.md` or the list in `docs/Art_Status.md`.
+
 ## Making 3D models
 
 When Dreke wants more props (including when Grok Bot usage has run out), follow `docs/Tripo_Pipeline.md`. Dreke generates in Tripo Studio on his paid Pro plan; Claude never uses the Tripo API, a paid key, or the tripo MCP. Claude then decimates, imports, and logs the license as in that doc.

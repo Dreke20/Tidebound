@@ -2,6 +2,8 @@
 
 Use this when Dreke wants more 3D props, including after Grok Bot usage has run out for the month. The split of work is fixed: **Dreke clicks Generate in Tripo Studio; Claude does everything else.**
 
+**Art status:** every generated Tidebound asset is placeholder and not final art unless Dreke explicitly says so.
+
 ## Credits and what Claude must not do
 
 Claude **cannot** spend Dreke's Tripo Pro credits through the API. Tripo Studio (web) credits and API credits are billed **separately**. Never set up or use the Tripo API, a paid API key, or the tripo MCP — not even “just to check” or on a trial.
