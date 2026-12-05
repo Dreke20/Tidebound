@@ -1,4 +1,5 @@
 #include "Prologue/TBPrologueDirector.h"
+#include "Engine/Engine.h"
 #include "Core/TBGameMode.h"
 #include "Characters/TBCharacter.h"
 #include "Ships/TBShip.h"
@@ -58,8 +59,9 @@ TStatId UTBPrologueDirector::GetStatId() const
 void UTBPrologueDirector::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	// The prologue is single-player (Phase 4 spec 1.8): it runs only in standalone play.
 	const ATBGameMode* GameMode = InWorld.GetAuthGameMode<ATBGameMode>();
-	Data = GameMode ? GameMode->PrologueData.Get() : nullptr;
+	Data = GameMode && InWorld.GetNetMode() == NM_Standalone ? GameMode->PrologueData.Get() : nullptr;
 	if (!Data)
 	{
 		return;
@@ -71,7 +73,7 @@ void UTBPrologueDirector::OnWorldBeginPlay(UWorld& InWorld)
 
 ATBCharacter* UTBPrologueDirector::GetPlayerCharacter() const
 {
-	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const APlayerController* PC = GetWorld() && GEngine ? GEngine->GetFirstLocalPlayerController(GetWorld()) : nullptr;
 	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	if (ATBCharacter* Character = Cast<ATBCharacter>(Pawn))
 	{
@@ -227,7 +229,7 @@ void UTBPrologueDirector::Tick(float DeltaTime)
 	{
 		bWokeUp = true;
 		StartTime = World->GetTimeSeconds();
-		if (APlayerController* PC = World->GetFirstPlayerController(); PC && PC->PlayerCameraManager && Data->WakeFadeTime > 0.f)
+		if (APlayerController* PC = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr; PC && PC->PlayerCameraManager && Data->WakeFadeTime > 0.f)
 		{
 			PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, Data->WakeFadeTime, FLinearColor::Black, false, false);
 		}

@@ -196,7 +196,7 @@ New tuning lives in data, as before:
 
 ## 12. Task list (do in order; one commit per task)
 
-- [ ] T1 Net foundations:
+- [x] T1 Net foundations (done 2026-12-04; see the T1 notes below):
   - `ATBPlayerState`, `ATBGameState` (wind, current, server time).
   - Remove every "first player controller" / "player 0" use (12 places, listed in the T1 notes).
   - Multiple players spawn on the beach in `L_Wreckfall_MP` (a copy of `L_Wreckfall`: no prologue, AI ships, spawn points).
@@ -244,6 +244,21 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T1 notes (2026-12-04):**
+- The 12 player-0 uses are gone:
+  - Test console commands (tb.Give, tb.Vitals, tb.OnFoot, tb.Grapple, tb.TeleportAboard, tb.SpawnTarget, tb.Refloat, tb.SinkStep, tb.DriftStep) now go through `TBTestCommands`. Typed on any machine, they run on the server for the player who typed them (`ATBShipPlayerController::ServerTestCommand`).
+  - tb.ChartAll, tb.ChartForget and tb.Objective stay local (the chart moves to the player state in T5; the prologue is standalone only).
+  - The AI fires at the nearest player ship in arc and range.
+  - Debug drawing, the hull water mask and the prologue use the local player.
+- `ATBGameState` keeps a synced clock (the server's time, smoothed on clients) and drives the Water plugin's wave time with it.
+  - Wind and current are worked out from their level settings and that clock on every machine, so they aren't sent. This is simpler than the §2 wording ("replicated wind and current state") with the same result.
+- `ATBPlayerState` holds a player colour, given on join from `ATBGameMode::PlayerColors`.
+- `L_Wreckfall_MP` uses `BP_TBGameMode_MP`: the on-foot character, no prologue, 8 player starts on Wreckfall's west beach and two AI target ships.
+  - The sinking island tremors on its own clock there, since no prologue holds it.
+- Tested in the editor with a dedicated server and 3 clients. All joined with their own colour and beach start, and the server time and wind matched. A command typed on a client ran on the server.
+- Testing gotcha: editor Python runs under the editor's script guard, which makes RPCs run locally. Test RPC paths by typing into the console instead.
+- `TideboundServer.Target.cs` added. The Launcher engine refuses it: "Server targets are not currently supported from this engine distribution." The source build is T8.
 
 ---
 

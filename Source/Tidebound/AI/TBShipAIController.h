@@ -11,7 +11,7 @@ class UTBHullComponent;
  * Phase 1 target-ship brain (spec 5.3). Drives the ship only through its commands (SetSailLevel, SetRudder, FireSide),
  * exactly like the player controller.
  * - Circles CircleCenter at CircleRadius, turning to starboard, at SailLevel (half sail).
- * - With bFireBack, fires the broadside that bears on the player when they are within FireRange and FireArcDeg of the
+ * - With bFireBack, fires the broadside that bears on the nearest player ship within FireRange and FireArcDeg of the
  *   beam, at the elevation that lands a shot at their range (plus AimErrorDeg of noise), corrected for the hull's
  *   current roll. Elevation is clamped to the ship data's range, so a hard roll away from the player can still miss.
  * The circle centre is taken from where the ship is first possessed, CircleRadius to its starboard.
@@ -52,7 +52,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI")
 	bool bHoldAtAnchor = false;
 
-	/** Fire at the player's ship (the one they steer or stand on) when it is in a broadside's arc and range. Not at swimmers, people ashore, or its own deck. */
+	/** Fire at the nearest player ship (one a player steers or stands on) when it is in a broadside's arc and range. Not at swimmers, people ashore, or its own deck. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship AI|Fire Back")
 	bool bFireBack = false;
 

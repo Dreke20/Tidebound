@@ -1,4 +1,6 @@
 #include "World/TBWindManager.h"
+#include "Core/TBGameState.h"
+#include "Engine/Engine.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
 #include "DrawDebugHelpers.h"
@@ -56,17 +58,15 @@ ATBWindManager* ATBWindManager::Find(const UObject* WorldContextObject)
 void ATBWindManager::BeginPlay()
 {
 	Super::BeginPlay();
-	UpdateWind(GetWorld()->GetTimeSeconds());
+	UpdateWind(static_cast<float>(ATBGameState::GetSyncedTime(this)));
 }
 
 void ATBWindManager::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (HasAuthority())
-	{
-		UpdateWind(GetWorld()->GetTimeSeconds());
-	}
+	// Worked out on every machine from the same settings and the synced clock, so the wind matches without sending it.
+	UpdateWind(static_cast<float>(ATBGameState::GetSyncedTime(this)));
 
 	if (CVarTBShowWind.GetValueOnGameThread() != 0)
 	{
@@ -100,7 +100,7 @@ void ATBWindManager::GetWindAt(const FVector& Location, FVector& OutDirection, f
 void ATBWindManager::DrawDebugWind() const
 {
 	const UWorld* World = GetWorld();
-	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const APlayerController* PC = World && GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr; // the viewer here
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	const FVector Anchor = (Pawn ? Pawn->GetActorLocation() : GetActorLocation()) + FVector(0.f, 0.f, 1500.f);
 

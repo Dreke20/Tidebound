@@ -1,4 +1,7 @@
 #include "World/TBHullWaterMaskSubsystem.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 
 #include "World/TBWaterSettings.h"
 #include "Ships/TBShip.h"
@@ -38,14 +41,15 @@ void UTBHullWaterMaskSubsystem::Tick(float DeltaTime)
 	const UTBWaterSettings* Settings = GetDefault<UTBWaterSettings>();
 	const UMaterialParameterCollection* Collection = Settings->HullMaskCollection.LoadSynchronous();
 	UMaterialParameterCollectionInstance* Params = (World && Collection) ? World->GetParameterCollectionInstance(Collection) : nullptr;
-	if (!Params)
+	if (!Params || World->GetNetMode() == NM_DedicatedServer)
 	{
-		return;
+		return; // nothing is drawn on a dedicated server
 	}
 
-	// The camera decides which hulls matter: the ones it can see up close.
+	// The local camera decides which hulls matter: the ones it can see up close.
 	FVector ViewLocation = FVector::ZeroVector;
-	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(World, 0))
+	const APlayerController* Viewer = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+	if (const APlayerCameraManager* Camera = Viewer ? Viewer->PlayerCameraManager.Get() : nullptr)
 	{
 		ViewLocation = Camera->GetCameraLocation();
 	}

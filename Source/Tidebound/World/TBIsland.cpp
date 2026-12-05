@@ -11,14 +11,15 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
+#include "Core/TBTestCommands.h"
 #include "Kismet/GameplayStatics.h"
 #include "Tidebound.h"
 
 namespace
 {
-	void SinkStepCommand(const TArray<FString>& Args, UWorld* World)
+	void SinkStepCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
+		UWorld* World = Player.GetWorld();
 		const float Depth = Args.Num() > 0 ? FCString::Atof(*Args[0]) : 0.f;
 		int32 Count = 0;
 		for (TActorIterator<ATBIsland> It(World); It; ++It)
@@ -36,8 +37,9 @@ namespace
 		}
 	}
 
-	void DriftStepCommand(const TArray<FString>& Args, UWorld* World)
+	void DriftStepCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
+		UWorld* World = Player.GetWorld();
 		const int32 Steps = Args.Num() > 0 ? FMath::Max(1, FCString::Atoi(*Args[0])) : 1;
 		for (TActorIterator<ATBIsland> It(World); It; ++It)
 		{
@@ -48,17 +50,15 @@ namespace
 		}
 	}
 
-	FAutoConsoleCommandWithWorldAndArgs CmdSinkStep(
+	TBTestCommands::FAutoRegister CmdSinkStep(
 		TEXT("tb.SinkStep"),
 		TEXT("Test: a tremor now on every sinking island. Optional argument: drop in cm (default: the island's SinkStep)."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SinkStepCommand),
-		ECVF_Cheat);
+		&SinkStepCommand);
 
-	FAutoConsoleCommandWithWorldAndArgs CmdDriftStep(
+	TBTestCommands::FAutoRegister CmdDriftStep(
 		TEXT("tb.DriftStep"),
 		TEXT("Test: every island drifts now, even if watched. Optional argument: number of steps (default 1)."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&DriftStepCommand),
-		ECVF_Cheat);
+		&DriftStepCommand);
 }
 
 ATBIsland::ATBIsland()

@@ -1,4 +1,6 @@
 #include "World/TBCurrentManager.h"
+#include "Core/TBGameState.h"
+#include "Engine/Engine.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
 #include "DrawDebugHelpers.h"
@@ -53,7 +55,7 @@ ATBCurrentManager* ATBCurrentManager::Find(const UObject* WorldContextObject)
 FVector ATBCurrentManager::GetCurrentAt(const FVector& Location) const
 {
 	const UWorld* World = GetWorld();
-	const float Time = World ? World->GetTimeSeconds() : 0.f;
+	const float Time = static_cast<float>(ATBGameState::GetSyncedTime(World)); // same on every machine
 	const float Along = static_cast<float>((Location.X + Location.Y) / FMath::Max(100.f, NoiseDistance));
 	// PerlinNoise1D is smooth and roughly in [-1, 1]; scale up a little so the full range is reachable (as the wind does).
 	const float Noise = FMath::Clamp(FMath::PerlinNoise1D(NoiseSeed + Time / FMath::Max(1.f, NoisePeriod) + Along) * 1.6f, -1.f, 1.f);
@@ -68,7 +70,7 @@ void ATBCurrentManager::Tick(float DeltaSeconds)
 	if (CVarTBShowCurrent.GetValueOnGameThread() != 0)
 	{
 		const UWorld* World = GetWorld();
-		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const APlayerController* PC = World && GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr; // the viewer here
 		const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 		const FVector Anchor = (Pawn ? Pawn->GetActorLocation() : GetActorLocation()) + FVector(0.f, 0.f, 1200.f);
 		const FVector Current = GetCurrentAt(Anchor);

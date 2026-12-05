@@ -15,6 +15,7 @@
 #include "Building/TBBuildComponent.h"
 #include "Interaction/TBAnchorComponent.h"
 #include "Ships/TBShipData.h"
+#include "Core/TBTestCommands.h"
 #include "Tidebound.h"
 
 ATBShipPlayerController::ATBShipPlayerController()
@@ -529,4 +530,11 @@ void ATBShipPlayerController::SetChartOpen(bool bOpen)
 	{
 		SetInputMode(FInputModeGameOnly());
 	}
+}
+
+void ATBShipPlayerController::ServerTestCommand_Implementation(FName Name, const TArray<FString>& Args)
+{
+#if !UE_BUILD_SHIPPING
+	TBTestCommands::Run(*this, Name, Args);
+#endif
 }

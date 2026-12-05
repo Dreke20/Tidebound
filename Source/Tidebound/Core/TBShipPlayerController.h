@@ -28,6 +28,10 @@ class TIDEBOUND_API ATBShipPlayerController : public APlayerController
 public:
 	ATBShipPlayerController();
 
+	/** A test console command typed by this player, run on the server for them (TBTestCommands). Not in shipping builds. */
+	UFUNCTION(Server, Reliable)
+	void ServerTestCommand(FName Name, const TArray<FString>& Args);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;

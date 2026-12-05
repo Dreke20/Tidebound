@@ -17,6 +17,7 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
+#include "Core/TBTestCommands.h"
 
 namespace TBShipMovement
 {
@@ -28,12 +29,12 @@ namespace TBShipMovement
 		TEXT("1 = draw each ship's wave sample points: a sphere at the sampled water height (bow red, stern blue, port green, starboard yellow) joined to the hull."),
 		ECVF_Cheat);
 
-	/** The ship the first player sails, stands on, or last took the helm of; else the nearest ship to them. */
-	ATBShip* FindPlayerShip(UWorld* World)
+	/** The ship Player sails or stands on; else the nearest ship to them. */
+	ATBShip* FindPlayerShip(const APlayerController& Player)
 	{
-		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-		const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-		if (!Pawn)
+		UWorld* World = Player.GetWorld();
+		const APawn* Pawn = Player.GetPawn();
+		if (!World || !Pawn)
 		{
 			return nullptr;
 		}
@@ -65,9 +66,9 @@ namespace TBShipMovement
 		return Nearest;
 	}
 
-	void RefloatCommand(const TArray<FString>& Args, UWorld* World)
+	void RefloatCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
-		ATBShip* Ship = FindPlayerShip(World);
+		ATBShip* Ship = FindPlayerShip(Player);
 		UTBShipMovementComponent* Move = Ship ? Ship->GetShipMovement() : nullptr;
 		if (!Move)
 		{
@@ -80,11 +81,10 @@ namespace TBShipMovement
 			FVector::Dist2D(Before, Ship->GetActorLocation()) / CmPerMeter);
 	}
 
-	FAutoConsoleCommandWithWorldAndArgs CmdRefloat(
+	TBTestCommands::FAutoRegister CmdRefloat(
 		TEXT("tb.Refloat"),
 		TEXT("Debug: move the player's ship (sailed, stood on, or nearest) off the ground to the nearest open water."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RefloatCommand),
-		ECVF_Cheat);
+		&RefloatCommand);
 }
 
 UTBShipMovementComponent::UTBShipMovementComponent()

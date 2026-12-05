@@ -30,6 +30,7 @@ PRAGMA_DISABLE_DEPRECATION_WARNINGS
 #include "NiagaraFunctionLibrary.h"
 PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "HAL/IConsoleManager.h"
+#include "Core/TBTestCommands.h"
 #include "Tidebound.h"
 
 namespace TBCharacterDebug
@@ -49,15 +50,26 @@ namespace TBCharacterDebug
 
 namespace TBCharacterCommands
 {
-	/** tb.Give <resource> <count>: add (or, negative, remove) resources on the first player's character. */
-	void GiveCommand(const TArray<FString>& Args, UWorld* World)
+	/** The player's character: their pawn on foot, or the helmsman of the ship they steer. */
+	ATBCharacter* GetPlayerCharacter(const APlayerController& Player)
 	{
-		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-		ATBCharacter* Character = PC ? Cast<ATBCharacter>(PC->GetPawn()) : nullptr;
+		APawn* Pawn = Player.GetPawn();
+		if (ATBCharacter* Character = Cast<ATBCharacter>(Pawn))
+		{
+			return Character;
+		}
+		const ATBShip* Ship = Cast<ATBShip>(Pawn);
+		return Ship ? Ship->GetHelmsman() : nullptr;
+	}
+
+	/** tb.Give <resource> <count>: add (or, negative, remove) resources on the player's character. */
+	void GiveCommand(APlayerController& Player, const TArray<FString>& Args)
+	{
+		ATBCharacter* Character = GetPlayerCharacter(Player);
 		const UTBCharacterData* Data = Character ? Character->GetCharacterData() : nullptr;
 		if (!Character || !Data || Args.Num() < 1)
 		{
-			UE_LOG(LogTidebound, Warning, TEXT("tb.Give <resource> [count]: needs a player on foot and a resource name."));
+			UE_LOG(LogTidebound, Warning, TEXT("tb.Give <resource> [count]: needs a player character and a resource name."));
 			return;
 		}
 		const int32 Count = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1;
@@ -77,19 +89,10 @@ namespace TBCharacterCommands
 		UE_LOG(LogTidebound, Warning, TEXT("tb.Give: no resource '%s' in the character data's Resources list."), *Args[0]);
 	}
 
-	/** tb.Vitals <hunger> <thirst> <warmth> [health]: set the first player's vitals (negative = leave as is). */
-	void VitalsCommand(const TArray<FString>& Args, UWorld* World)
+	/** tb.Vitals <hunger> <thirst> <warmth> [health]: set the player's vitals (negative = leave as is). */
+	void VitalsCommand(APlayerController& Player, const TArray<FString>& Args)
 	{
-		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-		ATBCharacter* Character = PC ? Cast<ATBCharacter>(PC->GetPawn()) : nullptr;
-		if (!Character)
-		{
-			// At the helm the ship is possessed: find the player's character anyway.
-			for (TActorIterator<ATBCharacter> It(World); It && !Character; ++It)
-			{
-				Character = *It;
-			}
-		}
+		ATBCharacter* Character = GetPlayerCharacter(Player);
 		UTBVitalsComponent* Vitals = Character ? Character->GetVitals() : nullptr;
 		if (!Vitals)
 		{
@@ -101,17 +104,15 @@ namespace TBCharacterCommands
 		UE_LOG(LogTidebound, Log, TEXT("tb.Vitals: health %.0f hunger %.0f thirst %.0f warmth %.0f"), Vitals->GetHealth(), Vitals->GetHunger(), Vitals->GetThirst(), Vitals->GetWarmth());
 	}
 
-	FAutoConsoleCommandWithWorldAndArgs CmdVitals(
+	TBTestCommands::FAutoRegister CmdVitals(
 		TEXT("tb.Vitals"),
 		TEXT("Test: tb.Vitals <hunger> <thirst> <warmth> [health]. Sets the player's vitals; a negative value leaves one as it is."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&VitalsCommand),
-		ECVF_Cheat);
+		&VitalsCommand);
 
-	FAutoConsoleCommandWithWorldAndArgs CmdGive(
+	TBTestCommands::FAutoRegister CmdGive(
 		TEXT("tb.Give"),
 		TEXT("Test: tb.Give <resource> [count]. Adds resources to the player (negative count removes). Names: Wood, Rope, Cloth, FoodRaw, FoodCooked, Water."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GiveCommand),
-		ECVF_Cheat);
+		&GiveCommand);
 }
 
 ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)

@@ -7,71 +7,68 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
-#include "Kismet/GameplayStatics.h"
+#include "Core/TBGameState.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBTestCommands.h"
 #include "Tidebound.h"
 
 namespace
 {
-	void SpawnTargetCommand(const TArray<FString>& Args, UWorld* World)
+	ATBGameMode* GetGameMode(const APlayerController& Player, const TCHAR* Command)
 	{
+		UWorld* World = Player.GetWorld();
 		ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr;
 		if (!GameMode)
 		{
-			UE_LOG(LogTidebound, Warning, TEXT("tb.SpawnTarget: needs a running game using ATBGameMode."));
-			return;
+			UE_LOG(LogTidebound, Warning, TEXT("%s: needs a running game using ATBGameMode."), Command);
 		}
-		const float DistanceCm = Args.Num() > 0 ? FCString::Atof(*Args[0]) * 100.f : GameMode->DefaultSpawnTargetDistance;
-		GameMode->SpawnTargetShip(DistanceCm);
+		return GameMode;
 	}
 
-	void OnFootCommand(const TArray<FString>& Args, UWorld* World)
-	{
-		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
-		{
-			GameMode->ToggleOnFoot(Args.Num() > 0 ? Args[0] : FString());
-		}
-	}
-
-	void GrappleCommand(const TArray<FString>& Args, UWorld* World)
-	{
-		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
-		{
-			GameMode->ToggleGrapple();
-		}
-	}
-
-	FAutoConsoleCommandWithWorldAndArgs CmdGrapple(
+	TBTestCommands::FAutoRegister CmdGrapple(
 		TEXT("tb.Grapple"),
 		TEXT("Test: instantly lash your ship to the nearest other ship (no range checks, no pull), or cut the lines if it is already lashed."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&GrappleCommand),
-		ECVF_Cheat);
-
-	void TeleportAboardCommand(const TArray<FString>& Args, UWorld* World)
-	{
-		if (ATBGameMode* GameMode = World ? World->GetAuthGameMode<ATBGameMode>() : nullptr)
+		[](APlayerController& Player, const TArray<FString>& Args)
 		{
-			GameMode->TeleportAboard();
-		}
-	}
+			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.Grapple")))
+			{
+				GameMode->ToggleGrapple(&Player);
+			}
+		});
 
-	FAutoConsoleCommandWithWorldAndArgs CmdTeleportAboard(
+	TBTestCommands::FAutoRegister CmdTeleportAboard(
 		TEXT("tb.TeleportAboard"),
 		TEXT("Test: on foot, stand on the nearest afloat ship's deck, by its wheel."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&TeleportAboardCommand),
-		ECVF_Cheat);
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.TeleportAboard")))
+			{
+				GameMode->TeleportAboard(&Player);
+			}
+		});
 
-	FAutoConsoleCommandWithWorldAndArgs CmdOnFoot(
+	TBTestCommands::FAutoRegister CmdOnFoot(
 		TEXT("tb.OnFoot"),
 		TEXT("Test: leave the helm (same as E); 'near' = then stand on the nearest other ship's deck, 'pier' = on the OnFootStart actor. On foot: back to your helm."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&OnFootCommand),
-		ECVF_Cheat);
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.OnFoot")))
+			{
+				GameMode->ToggleOnFoot(&Player, Args.Num() > 0 ? Args[0] : FString());
+			}
+		});
 
-	FAutoConsoleCommandWithWorldAndArgs CmdSpawnTarget(
+	TBTestCommands::FAutoRegister CmdSpawnTarget(
 		TEXT("tb.SpawnTarget"),
 		TEXT("Spawn a target ship to the player's starboard. Optional argument: distance in metres (default from the game mode)."),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SpawnTargetCommand),
-		ECVF_Cheat);
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.SpawnTarget")))
+			{
+				const float DistanceCm = Args.Num() > 0 ? FCString::Atof(*Args[0]) * 100.f : GameMode->DefaultSpawnTargetDistance;
+				GameMode->SpawnTargetShip(&Player, DistanceCm);
+			}
+		});
 }
 
 ATBGameMode::ATBGameMode()
@@ -79,6 +76,29 @@ ATBGameMode::ATBGameMode()
 	// Blueprint children (BP_Ship_Sloop) can override these in a BP game mode later.
 	DefaultPawnClass = ATBShip::StaticClass();
 	PlayerControllerClass = ATBShipPlayerController::StaticClass();
+	GameStateClass = ATBGameState::StaticClass();
+	PlayerStateClass = ATBPlayerState::StaticClass();
+}
+
+void ATBGameMode::PostLogin(APlayerController* NewPlayer)
+{
+	Super::PostLogin(NewPlayer);
+	if (ATBPlayerState* State = NewPlayer ? NewPlayer->GetPlayerState<ATBPlayerState>() : nullptr; State && PlayerColors.Num() > 0)
+	{
+		// The first colour no one has yet, else round the palette.
+		TSet<FLinearColor> Used;
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			const ATBPlayerState* Other = It->Get() && It->Get() != NewPlayer ? It->Get()->GetPlayerState<ATBPlayerState>() : nullptr;
+			if (Other)
+			{
+				Used.Add(Other->GetPlayerColor());
+			}
+		}
+		const FLinearColor* Free = PlayerColors.FindByPredicate([&Used](const FLinearColor& C) { return !Used.Contains(C); });
+		State->SetPlayerColor(Free ? *Free : PlayerColors[(GetNumPlayers() - 1) % PlayerColors.Num()]);
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s joined (%d players)."), *GetNameSafe(NewPlayer ? NewPlayer->PlayerState : nullptr), GetNumPlayers());
 }
 
 ATBCharacter* ATBGameMode::SpawnHelmsman(ATBShip* Ship, AController* Controller)
@@ -118,10 +138,9 @@ void ATBGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& St
 	}
 }
 
-APawn* ATBGameMode::ToggleOnFoot(const FString& Where)
+APawn* ATBGameMode::ToggleOnFoot(APlayerController* PC, const FString& Where)
 {
 	UWorld* World = GetWorld();
-	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	APawn* Current = PC ? PC->GetPawn() : nullptr;
 	if (!PC || !Current)
 	{
@@ -221,10 +240,10 @@ APawn* ATBGameMode::ToggleOnFoot(const FString& Where)
 	UE_LOG(LogTidebound, Log, TEXT("tb.OnFoot %s: %s at %s"), *Where, *Character->GetName(), *Start.ToCompactString());
 	return Character;
 }
-bool ATBGameMode::ToggleGrapple()
+bool ATBGameMode::ToggleGrapple(APlayerController* Player)
 {
 	UWorld* World = GetWorld();
-	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	ATBShip* Ship = Cast<ATBShip>(Pawn);
 	if (const ATBCharacter* Character = Cast<ATBCharacter>(Pawn); !Ship && Character)
 	{
@@ -263,10 +282,10 @@ bool ATBGameMode::ToggleGrapple()
 	return UTBShipLashComponent::Lash(Ship, Side, Nearest, /*bInstant*/ true);
 }
 
-bool ATBGameMode::TeleportAboard()
+bool ATBGameMode::TeleportAboard(APlayerController* Player)
 {
 	UWorld* World = GetWorld();
-	ATBCharacter* Character = Cast<ATBCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	ATBCharacter* Character = Player ? Cast<ATBCharacter>(Player->GetPawn()) : nullptr;
 	if (!World || !Character)
 	{
 		UE_LOG(LogTidebound, Warning, TEXT("tb.TeleportAboard: needs the player on foot (leave the helm first)."));
@@ -292,10 +311,10 @@ bool ATBGameMode::TeleportAboard()
 	return true;
 }
 
-ATBShip* ATBGameMode::SpawnTargetShip(float DistanceCm)
+ATBShip* ATBGameMode::SpawnTargetShip(APlayerController* PlayerController, float DistanceCm)
 {
 	UWorld* World = GetWorld();
-	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	const APawn* Player = PlayerController ? PlayerController->GetPawn() : nullptr;
 	if (!World || !Player || !TargetShipClass)
 	{
 		UE_LOG(LogTidebound, Warning, TEXT("tb.SpawnTarget: no player ship or no TargetShipClass on %s."), *GetNameSafe(this));

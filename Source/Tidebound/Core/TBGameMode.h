@@ -26,32 +26,38 @@ class TIDEBOUND_API ATBGameMode : public AGameModeBase
 public:
 	ATBGameMode();
 
-	/** Spawns a target ship DistanceCm to the player's starboard, on the same heading. Returns it, or null. */
+	/** Spawns a target ship DistanceCm to Player's starboard, on the same heading. Returns it, or null. */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	ATBShip* SpawnTargetShip(float DistanceCm);
+	ATBShip* SpawnTargetShip(APlayerController* Player, float DistanceCm);
 
 	/** Ship spawned by tb.SpawnTarget (BP_Ship_Target; it possesses its own AI). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Debug")
 	TSubclassOf<ATBShip> TargetShipClass;
 
 	/**
-	 * Test: toggle between the ship and an on-foot character (tb.OnFoot). Where: "" = own deck, "near" = nearest other
-	 * ship's deck, "pier" = the OnFootStartTag actor. Returns the pawn now possessed.
+	 * Test: toggle Player between the ship and an on-foot character (tb.OnFoot). Where: "" = own deck, "near" = nearest
+	 * other ship's deck, "pier" = the OnFootStartTag actor. Returns the pawn now possessed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	APawn* ToggleOnFoot(const FString& Where);
+	APawn* ToggleOnFoot(APlayerController* Player, const FString& Where);
 
 	/**
-	 * Test (tb.Grapple): lash the player's ship (the one at whose helm or on whose deck the player is, else the home ship)
+	 * Test (tb.Grapple): lash Player's ship (the one at whose helm or on whose deck they are, else their home ship)
 	 * straight into the lashed pose with the nearest other afloat ship, skipping range checks and the pull.
 	 * If it is already lashed, cut the lines instead. Returns true if something changed.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	bool ToggleGrapple();
+	bool ToggleGrapple(APlayerController* Player);
 
-	/** Test (tb.TeleportAboard): put the on-foot character on the nearest afloat ship's deck, by its wheel. */
+	/** Test (tb.TeleportAboard): put Player's on-foot character on the nearest afloat ship's deck, by its wheel. */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	bool TeleportAboard();
+	bool TeleportAboard(APlayerController* Player);
+
+	/** Colours handed to joining players in order (ATBPlayerState; nameplates and pennants later). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Players")
+	TArray<FLinearColor> PlayerColors = {
+		FLinearColor(0.80f, 0.20f, 0.15f), FLinearColor(0.15f, 0.45f, 0.80f), FLinearColor(0.20f, 0.65f, 0.25f), FLinearColor(0.90f, 0.70f, 0.15f),
+		FLinearColor(0.60f, 0.30f, 0.70f), FLinearColor(0.95f, 0.50f, 0.20f), FLinearColor(0.30f, 0.75f, 0.75f), FLinearColor(0.85f, 0.85f, 0.85f) };
 
 	/**
 	 * Phase 3 prologue start (BP_TBGameMode_Prologue, L_Wreckfall): the player's pawn is the on-foot character
@@ -86,6 +92,7 @@ public:
 	float DefaultSpawnTargetDistance = 25000.f;
 
 protected:
+	virtual void PostLogin(APlayerController* NewPlayer) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:

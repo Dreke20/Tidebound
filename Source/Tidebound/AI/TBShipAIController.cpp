@@ -151,51 +151,64 @@ void ATBShipAIController::HoldAtAnchor(ATBShip& Ship)
 
 void ATBShipAIController::TryFireBack(ATBShip& Ship)
 {
-	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	const UTBShipData* Data = Ship.GetShipData();
-	if (!PlayerPawn || PlayerPawn == &Ship || !Data || Data->MuzzleSpeed <= 0.f)
+	UWorld* World = GetWorld();
+	if (!Data || Data->MuzzleSpeed <= 0.f || !World)
 	{
 		return;
 	}
-	// The target is the player's ship: the one they steer, or the deck they stand on (on foot on the raft). Not a
-	// swimmer, not someone ashore, and never its own deck (the player has boarded it).
-	const AActor* Player = Cast<ATBShip>(PlayerPawn);
-	if (const ATBCharacter* OnFoot = Cast<ATBCharacter>(PlayerPawn))
+	// Targets are players' ships: the one a player steers, or the deck they stand on (on foot on the raft). Not a
+	// swimmer, not someone ashore, and never its own deck (a player has boarded it). The nearest one a loaded
+	// broadside bears on, within range, is fired at.
+	const ATBShip* Player = nullptr;
+	UTBBroadsideComponent* Broadside = nullptr;
+	ETBBroadsideSide Side = ETBBroadsideSide::Port;
+	float Range = FireRange;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
-		Player = OnFoot->GetCurrentShip();
+		const APawn* PlayerPawn = It->Get() ? It->Get()->GetPawn() : nullptr;
+		const ATBShip* PlayerShip = Cast<ATBShip>(PlayerPawn);
+		if (const ATBCharacter* OnFoot = Cast<ATBCharacter>(PlayerPawn))
+		{
+			PlayerShip = OnFoot->GetCurrentShip();
+		}
+		if (!PlayerShip || PlayerShip == &Ship || PlayerShip == Player || !PlayerShip->IsAfloat())
+		{
+			continue;
+		}
+		FVector ToShip = PlayerShip->GetActorLocation() - Ship.GetActorLocation();
+		ToShip.Z = 0.f;
+		const float ShipRange = ToShip.Size();
+		if (ShipRange > Range || ShipRange < 1.f)
+		{
+			continue;
+		}
+		// Bearing relative to the bow: +90 = dead abeam to starboard, -90 = to port.
+		const float Bearing = FMath::FindDeltaAngleDegrees(Ship.GetActorRotation().Yaw, ToShip.Rotation().Yaw);
+		ETBBroadsideSide ShipSide;
+		if (FMath::Abs(Bearing - 90.f) <= FireArcDeg)
+		{
+			ShipSide = ETBBroadsideSide::Starboard;
+		}
+		else if (FMath::Abs(Bearing + 90.f) <= FireArcDeg)
+		{
+			ShipSide = ETBBroadsideSide::Port;
+		}
+		else
+		{
+			continue;
+		}
+		UTBBroadsideComponent* Guns = Ship.GetBroadside(ShipSide);
+		if (!Guns || !Guns->IsLoaded())
+		{
+			continue;
+		}
+		Player = PlayerShip;
+		Broadside = Guns;
+		Side = ShipSide;
+		Range = ShipRange;
 	}
-	const ATBShip* PlayerShip = Cast<ATBShip>(Player);
-	if (!PlayerShip || PlayerShip == &Ship || !PlayerShip->IsAfloat())
-	{
-		return;
-	}
-
-	FVector ToPlayer = Player->GetActorLocation() - Ship.GetActorLocation();
-	ToPlayer.Z = 0.f;
-	const float Range = ToPlayer.Size();
-	if (Range > FireRange || Range < 1.f)
-	{
-		return;
-	}
-
-	// Bearing relative to the bow: +90 = dead abeam to starboard, -90 = to port.
-	const float Bearing = FMath::FindDeltaAngleDegrees(Ship.GetActorRotation().Yaw, ToPlayer.Rotation().Yaw);
-	ETBBroadsideSide Side;
-	if (FMath::Abs(Bearing - 90.f) <= FireArcDeg)
-	{
-		Side = ETBBroadsideSide::Starboard;
-	}
-	else if (FMath::Abs(Bearing + 90.f) <= FireArcDeg)
-	{
-		Side = ETBBroadsideSide::Port;
-	}
-	else
-	{
-		return;
-	}
-
-	UTBBroadsideComponent* Broadside = Ship.GetBroadside(Side);
-	if (!Broadside || !Broadside->IsLoaded())
+	if (!Player || !Broadside)
 	{
 		return;
 	}
