@@ -130,3 +130,7 @@ Draft, 2026-12-05. Everything here is **placeholder art** (`docs/Art_Status.md`)
 
 - **About 1,600 Tripo credits** for Phase 5 props (about 35 generations).
 - To fit: the guild halls (15–17) share building shells with different signs and trims, and trees, rocks and foliage (40–42) use free CC0 assets painted toward KF11, not credits. Rod can change either.
+
+- **Real cost (2026-12-05):** about **70 credits** per 3D model, not 45 (the dock section cost 70). 1,600 credits is about **22 models**. So Tripo is kept for what needs to look rich: buildings 8, 10–14, 18–19 (one shared hall shell for 15–17), and props 7, 25–27, 29, 31, 36–37. Claude builds the simple ones in Blender with the dock-section wood texture, at no credit cost: 2–6, 21–24, 28, 30, 32–35, 38–39.
+- **Done:** #1 dock section (70 credits): `GeneratedAssets/Models/GameReady/SM_DockSection_LOD0/1`, 4 m square, 12k tris. Before import: trim the corner posts flush with the deck.
+- **Text to Image tips:** say "standing directly on flat ground, no platform, no dock, no fence" for buildings; Studio's downloads are WebP, so check the extension (Claude converts them to PNG).
