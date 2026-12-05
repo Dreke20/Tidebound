@@ -126,8 +126,7 @@ Draft, 2026-12-05. Everything here is **placeholder art** (`docs/Art_Status.md`)
 5. **The remaining buildings** (13–17, 21–22) and Port C dressing (33–34).
 6. **Ship props** (36–39) whenever there are spare credits.
 
-## Questions for Rod
+## Budget (Rod, 2026-12-05)
 
-1. **Credits:** how many Tripo credits can go to Phase 5 props? Tier 1 is about 1,600.
-2. **Trees:** Tripo trees (on-style, a few credits each) or free CC0 foliage (free, more realistic, needs painting down)?
-3. **Shared shells:** OK to make the three guild halls (and the market and navy halls) from one or two building shells with different signs and trims?
+- **About 1,600 Tripo credits** for Phase 5 props (about 35 generations).
+- To fit: the guild halls (15–17) share building shells with different signs and trims, and trees, rocks and foliage (40–42) use free CC0 assets painted toward KF11, not credits. Rod can change either.
