@@ -11,6 +11,11 @@
 #include "UI/TBOnFootHUDWidget.h"
 #include "UI/TBChartWidget.h"
 #include "UI/TBPrologueWidget.h"
+#include "UI/TBPvPHUDWidget.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBPvPSettings.h"
+#include "Core/TBPvP.h"
+#include "EngineUtils.h"
 #include "Interaction/TBHelmComponent.h"
 #include "Building/TBBuildComponent.h"
 #include "Interaction/TBAnchorComponent.h"
@@ -25,6 +30,7 @@ ATBShipPlayerController::ATBShipPlayerController()
 	OnFootHUDWidgetClass = UTBOnFootHUDWidget::StaticClass();
 	ChartWidgetClass = UTBChartWidget::StaticClass();
 	PrologueWidgetClass = UTBPrologueWidget::StaticClass();
+	PvPHUDWidgetClass = UTBPvPHUDWidget::StaticClass();
 }
 
 void ATBShipPlayerController::BeginPlay()
@@ -70,6 +76,14 @@ void ATBShipPlayerController::BeginPlay()
 			if (PrologueWidget)
 			{
 				PrologueWidget->AddToViewport(5); // over the HUDs, under the chart
+			}
+		}
+		if (PvPHUDWidgetClass)
+		{
+			PvPHUDWidget = CreateWidget<UTBPvPHUDWidget>(this, PvPHUDWidgetClass);
+			if (PvPHUDWidget)
+			{
+				PvPHUDWidget->AddToViewport(1); // over the HUDs (nameplates under the prompts would be fine too)
 			}
 		}
 	}
@@ -182,6 +196,14 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
 	}
+	if (FlagAction)
+	{
+		EIC->BindAction(FlagAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnFlag);
+	}
+	if (AddCrewAction)
+	{
+		EIC->BindAction(AddCrewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnAddCrew);
+	}
 	if (InteractAction)
 	{
 		EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnInteract);
@@ -280,6 +302,64 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 		// At the helm, E steps away from the wheel (IMC_Ship maps IA_Interact too). Helm commands go to the server.
 		Ship->ServerLeaveHelm();
 	}
+}
+
+void ATBShipPlayerController::OnFlag(const FInputActionValue& Value)
+{
+	if (ATBPlayerState* State = GetPlayerState<ATBPlayerState>())
+	{
+		State->RequestToggleFlag();
+	}
+}
+
+void ATBShipPlayerController::OnAddCrew(const FInputActionValue& Value)
+{
+	ATBPlayerState* State = GetPlayerState<ATBPlayerState>();
+	const ATBCharacter* Target = FindLookedAtPlayer();
+	if (ATBPlayerState* TargetPlayer = TBPvP::GetCharacterPlayer(Target); State && TargetPlayer)
+	{
+		State->RequestToggleCrew(TargetPlayer);
+	}
+}
+
+ATBCharacter* ATBShipPlayerController::FindLookedAtPlayer() const
+{
+	const ATBCharacter* Me = GetCharacter();
+	UWorld* World = GetWorld();
+	if (!Me || !World)
+	{
+		return nullptr;
+	}
+	FVector Eye, Dir;
+	Me->GetEyes(Eye, Dir);
+	const float Range = GetDefault<UTBPvPSettings>()->AddCrewRange;
+	const float MinCos = FMath::Cos(FMath::DegreesToRadians(AddCrewAimAngle));
+	ATBCharacter* Best = nullptr;
+	float BestCos = MinCos;
+	for (TActorIterator<ATBCharacter> It(World); It; ++It)
+	{
+		ATBCharacter* Other = *It;
+		if (Other == Me || !TBPvP::GetCharacterPlayer(Other))
+		{
+			continue;
+		}
+		const FVector To = Other->GetActorLocation() - Eye;
+		const float Dist = To.Size();
+		const float Cos = Dist > KINDA_SMALL_NUMBER ? FVector::DotProduct(To / Dist, Dir) : 1.f;
+		if (Dist <= Range && Cos >= BestCos)
+		{
+			Best = Other;
+			BestCos = Cos;
+		}
+	}
+	return Best;
+}
+
+void ATBShipPlayerController::ClientNotice_Implementation(const FText& Text)
+{
+	Notice = Text;
+	NoticeTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	UE_LOG(LogTidebound, Log, TEXT("%s notice: %s"), *GetName(), *Text.ToString());
 }
 
 void ATBShipPlayerController::OnEat(const FInputActionValue& Value)

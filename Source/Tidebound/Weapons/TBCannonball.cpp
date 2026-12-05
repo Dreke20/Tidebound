@@ -11,6 +11,11 @@
 #include "Core/TBGameState.h"
 #include "Core/TBNetSettings.h"
 #include "Net/UnrealNetwork.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBPvP.h"
+#include "Characters/TBCharacter.h"
+#include "Ships/TBShip.h"
+#include "EngineUtils.h"
 // UE 5.8's own Niagara headers trip C4996 (GetAssetRegistryTags overrides); not our code.
 PRAGMA_DISABLE_DEPRECATION_WARNINGS
 #include "NiagaraFunctionLibrary.h"
@@ -77,6 +82,7 @@ void ATBCannonball::PostNetInit()
 	{
 		Collision->IgnoreActorWhenMoving(Ship, true);
 	}
+	ApplyPassThrough();
 	const double ShownTime = ATBGameState::GetSyncedTime(this) - GetDefault<UTBNetSettings>()->ShipNetInterpDelay;
 	const float Age = FMath::Clamp(static_cast<float>(ShownTime - ShotNet.LaunchTime), 0.f, MaxLifetime);
 	const FVector Gravity(0.0, 0.0, ProjectileMovement->GetGravityZ());
@@ -132,6 +138,41 @@ void ATBCannonball::InitShot(const FVector& LaunchVelocity, float InDamage, AAct
 	if (InFiringShip)
 	{
 		Collision->IgnoreActorWhenMoving(InFiringShip, true);
+	}
+
+	// Phase 4 spec 7: a player's shot passes through whatever the flag rules protect from them. The AI's harms anyone.
+	ATBPlayerState* Player = TBPvP::GetShipCommander(Cast<ATBShip>(InFiringShip));
+	Firer = Player;
+	ShotNet.PassThrough.Reset();
+	if (UWorld* World = Player ? GetWorld() : nullptr)
+	{
+		for (TActorIterator<ATBShip> It(World); It; ++It)
+		{
+			if (*It != InFiringShip && TBPvP::CheckShip(Player, *It) != ETBHarm::Allowed)
+			{
+				ShotNet.PassThrough.Add(*It);
+			}
+		}
+		for (TActorIterator<ATBCharacter> It(World); It; ++It)
+		{
+			const ATBPlayerState* Other = TBPvP::GetCharacterPlayer(*It);
+			if (Other && !TBPvP::MayHarmPlayer(Player, Other))
+			{
+				ShotNet.PassThrough.Add(*It);
+			}
+		}
+	}
+	ApplyPassThrough();
+}
+
+void ATBCannonball::ApplyPassThrough()
+{
+	for (AActor* Actor : ShotNet.PassThrough)
+	{
+		if (Actor)
+		{
+			Collision->IgnoreActorWhenMoving(Actor, true);
+		}
 	}
 }
 
@@ -240,6 +281,7 @@ void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
 		if (Hull)
 		{
 			Hull->ApplyHit(Hit.ImpactPoint, Hit.ImpactNormal, Damage);
+			TBPvP::NoteShipHarmed(Firer.Get(), Cast<ATBShip>(Struck)); // a hit on a player's ship starts the combat lock
 		}
 	}
 	OnImpact.Broadcast(this, Result, Hit);

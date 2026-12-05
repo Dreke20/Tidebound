@@ -40,12 +40,12 @@ namespace
 
 	TBTestCommands::FAutoRegister CmdTeleportAboard(
 		TEXT("tb.TeleportAboard"),
-		TEXT("Test: on foot, stand on the nearest afloat ship's deck, by its wheel."),
+		TEXT("Test: on foot, stand on the nearest afloat ship's deck, by its wheel. `tb.TeleportAboard free`: the nearest with no player at its helm."),
 		[](APlayerController& Player, const TArray<FString>& Args)
 		{
 			if (ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.TeleportAboard")))
 			{
-				GameMode->TeleportAboard(&Player);
+				GameMode->TeleportAboard(&Player, Args.Num() > 0 && Args[0] == TEXT("free"));
 			}
 		});
 
@@ -370,7 +370,7 @@ int32 ATBGameMode::MusterAboard(APlayerController* Player)
 	return Count;
 }
 
-bool ATBGameMode::TeleportAboard(APlayerController* Player)
+bool ATBGameMode::TeleportAboard(APlayerController* Player, bool bFreeHelmOnly)
 {
 	UWorld* World = GetWorld();
 	ATBCharacter* Character = Player ? Cast<ATBCharacter>(Player->GetPawn()) : nullptr;
@@ -384,7 +384,7 @@ bool ATBGameMode::TeleportAboard(APlayerController* Player)
 	for (TActorIterator<ATBShip> It(World); It; ++It)
 	{
 		const double DistSq = FVector::DistSquared(It->GetActorLocation(), Character->GetActorLocation());
-		if (It->IsAfloat() && DistSq < BestDistSq)
+		if (It->IsAfloat() && DistSq < BestDistSq && !(bFreeHelmOnly && It->GetHelmsman()))
 		{
 			BestDistSq = DistSq;
 			Nearest = *It;

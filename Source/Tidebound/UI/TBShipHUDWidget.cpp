@@ -1,5 +1,6 @@
 ﻿#include "UI/TBShipHUDWidget.h"
 #include "Ships/TBShip.h"
+#include "Core/TBPlayerState.h"
 #include "Ships/TBSailComponent.h"
 #include "Ships/TBShipMovementComponent.h"
 #include "Ships/TBHullComponent.h"
@@ -136,6 +137,11 @@ int32 UTBShipHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& All
 
 	// --- Notices, stacked upward above the text column so the rows below stay put ----------
 	TArray<TPair<FString, FLinearColor>> Notices;
+	// Phase 4 spec 10: at the helm of someone else's ship (as crew), whose it is.
+	if (const ATBPlayerState* Me = GetOwningPlayerState<ATBPlayerState>(); Ship->GetOwnerPlayer() && Ship->GetOwnerPlayer() != Me)
+	{
+		Notices.Emplace(FString::Printf(TEXT("%s - %s"), *Ship->GetShipDisplayName().ToString(), *Ship->GetOwnerText(Me)), TextColor);
+	}
 	// Lashed (spec 10 asks for it on foot; at the helm it matters as much: the pair sails as one).
 	const UTBShipLashComponent* Lash = Ship->GetLash();
 	if (const ATBShip* Partner = Lash ? Lash->GetPartner() : nullptr)

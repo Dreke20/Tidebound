@@ -15,6 +15,7 @@
 #include "Ships/TBHullComponent.h"
 #include "Ships/TBBroadsideComponent.h"
 #include "Ships/TBShipLashComponent.h"
+#include "Core/TBPlayerState.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "Fonts/FontMeasure.h"
@@ -369,7 +370,10 @@ int32 UTBOnFootHUDWidget::PaintShipStrip(const ATBCharacter& Character, const FG
 	};
 
 	const FString Name = Ship->GetShipDisplayName().ToString();
-	Text(bInWater ? FString::Printf(TEXT("In the water - your %s"), *Name) : FString::Printf(TEXT("Aboard: %s"), *Name), Pen, TextColor);
+	// Phase 4 spec 10: whose ship it is, "Sloop - Rod's (crew: Sam)".
+	const FString Owner = Ship->GetOwnerText(Character.GetPlayerState<ATBPlayerState>());
+	const FString Named = Owner.IsEmpty() ? Name : FString::Printf(TEXT("%s - %s"), *Name, *Owner);
+	Text(bInWater ? FString::Printf(TEXT("In the water - your %s"), *Name) : FString::Printf(TEXT("Aboard: %s"), *Named), Pen, TextColor);
 	Pen.Y += RowH;
 
 	if (const UTBHullComponent* Hull = Ship->GetHull())

@@ -18,6 +18,9 @@
 #include "Engine/World.h"
 #include "Ships/TBRudderComponent.h"
 #include "Core/TBNetSettings.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBPvP.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 #include "Camera/CameraComponent.h"
@@ -77,6 +80,12 @@ ATBShip::ATBShip()
 	GrappleStarboard->SetRelativeLocation(FVector(118.0, 195.0, 298.0));
 
 	Lash = CreateDefaultSubobject<UTBShipLashComponent>(TEXT("Lash"));
+
+	Pennant = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Pennant"));
+	Pennant->SetupAttachment(HullMesh);
+	Pennant->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Pennant->SetCanEverAffectNavigation(false);
+	Pennant->SetCastShadow(false);
 
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
 	CameraArm->SetupAttachment(HullMesh);
@@ -226,6 +235,9 @@ void ATBShip::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeP
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATBShip, Helmsman);
+	DOREPLIFETIME(ATBShip, OwnerPlayer);
+	DOREPLIFETIME(ATBShip, Crew);
+	DOREPLIFETIME(ATBShip, bAISailed);
 }
 
 void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)
@@ -284,6 +296,7 @@ void ATBShip::HandleHullRespawned(UTBHullComponent* InHull)
 	{
 		Yielded->Possess(this);
 		YieldedController.Reset();
+		SetOwnerPlayer(nullptr); // the AI's again
 	}
 }
 
@@ -321,6 +334,129 @@ void ATBShip::PossessedBy(AController* NewController)
 	ChaseFOVCurrent = BaseFOV;
 	bAiming = false;
 	AimAlpha = 0.f;
+	if (HasAuthority())
+	{
+		bAISailed = NewController && !NewController->IsPlayerController();
+		ForceNetUpdate();
+	}
+}
+
+void ATBShip::UnPossessed()
+{
+	Super::UnPossessed();
+	if (HasAuthority())
+	{
+		bAISailed = false;
+		ForceNetUpdate();
+	}
+}
+
+// ---- Owner and crew ----
+
+bool ATBShip::IsCrew(const ATBPlayerState* Player) const
+{
+	return Player && Crew.Contains(Player);
+}
+
+bool ATBShip::IsOwnerOrCrew(const ATBPlayerState* Player) const
+{
+	return Player && (OwnerPlayer == Player || Crew.Contains(Player));
+}
+
+void ATBShip::SetOwnerPlayer(ATBPlayerState* NewOwner)
+{
+	if (!HasAuthority() || OwnerPlayer == NewOwner)
+	{
+		return;
+	}
+	UE_LOG(LogTidebound, Log, TEXT("%s: owner %s -> %s"), *GetName(), OwnerPlayer ? *OwnerPlayer->GetPlayerName() : TEXT("nobody"),
+		NewOwner ? *NewOwner->GetPlayerName() : TEXT("nobody"));
+	OwnerPlayer = NewOwner;
+	Crew.Reset();
+	ForceNetUpdate();
+}
+
+void ATBShip::AddCrew(ATBPlayerState* Player)
+{
+	if (HasAuthority() && Player && Player != OwnerPlayer && !Crew.Contains(Player))
+	{
+		Crew.Add(Player);
+		ForceNetUpdate();
+		UE_LOG(LogTidebound, Log, TEXT("%s: %s joins the crew"), *GetName(), *Player->GetPlayerName());
+	}
+}
+
+void ATBShip::RemoveCrew(ATBPlayerState* Player)
+{
+	if (HasAuthority() && Crew.Remove(Player) > 0)
+	{
+		ForceNetUpdate();
+		UE_LOG(LogTidebound, Log, TEXT("%s: %s leaves the crew"), *GetName(), *GetNameSafe(Player));
+	}
+}
+
+bool ATBShip::MayTakeHelm(const ATBCharacter* Character, FText* OutWhy) const
+{
+	const ATBPlayerState* Player = TBPvP::GetCharacterPlayer(Character);
+	if (!OwnerPlayer || !Player || IsOwnerOrCrew(Player))
+	{
+		return true; // nobody's ship (an AI's or adrift) is anyone's to take; the AI's own pawn has no player
+	}
+	// Someone else's: only a flagged capture (both flagged; the helm being free is the helm's own check).
+	if (TBPvP::CheckShip(Player, this) == ETBHarm::Allowed)
+	{
+		return true;
+	}
+	if (OutWhy)
+	{
+		*OutWhy = FText::Format(NSLOCTEXT("TBShip", "NotYourHelm", "{0}'s helm - not your ship"), FText::FromString(OwnerPlayer->GetPlayerName()));
+	}
+	return false;
+}
+
+FString ATBShip::GetOwnerText(const ATBPlayerState* Viewer) const
+{
+	if (!OwnerPlayer)
+	{
+		return FString();
+	}
+	FString Text = OwnerPlayer == Viewer ? TEXT("yours") : OwnerPlayer->GetPlayerName() + TEXT("'s");
+	TArray<FString> Names;
+	for (const ATBPlayerState* Member : Crew)
+	{
+		if (Member)
+		{
+			Names.Add(Member == Viewer ? TEXT("you") : Member->GetPlayerName());
+		}
+	}
+	if (Names.Num() > 0)
+	{
+		Text += FString::Printf(TEXT(" (crew: %s)"), *FString::Join(Names, TEXT(", ")));
+	}
+	return Text;
+}
+
+void ATBShip::UpdatePennant()
+{
+	if (!Pennant || !Pennant->GetStaticMesh())
+	{
+		return;
+	}
+	const bool bFlagged = bAISailed || (OwnerPlayer && OwnerPlayer->IsFlagged());
+	if (bPennantSet && bFlagged == bPennantFlagged)
+	{
+		return;
+	}
+	if (!PennantMaterial)
+	{
+		PennantMaterial = Pennant->CreateAndSetMaterialInstanceDynamic(0);
+	}
+	if (PennantMaterial)
+	{
+		PennantMaterial->SetVectorParameterValue(PennantColorParameter, bFlagged ? PennantFlaggedColor : PennantUnflaggedColor);
+	}
+	bPennantFlagged = bFlagged;
+	bPennantSet = true;
 }
 
 FText ATBShip::GetShipDisplayName() const
@@ -412,6 +548,10 @@ void ATBShip::AddCameraShake(float Strength)
 void ATBShip::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		UpdatePennant();
+	}
 	// T held at the helm: weigh at HelmWeighScale times the hand-hauling time (slower than the bow or the capstan).
 	if (bHelmWeighing)
 	{

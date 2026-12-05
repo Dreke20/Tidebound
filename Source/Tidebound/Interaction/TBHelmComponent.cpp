@@ -5,6 +5,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBRudderComponent.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBPvP.h"
 #include "Tidebound.h"
 
 #define LOCTEXT_NAMESPACE "TBHelm"
@@ -39,12 +41,24 @@ bool UTBHelmComponent::CanInteract(const ATBCharacter* Character) const
 
 FText UTBHelmComponent::GetPrompt(const ATBCharacter* Character) const
 {
+	FText Why;
+	const ATBShip* Ship = GetShip();
+	if (Ship && !Ship->MayTakeHelm(Character, &Why))
+	{
+		return Why;
+	}
 	return TakePrompt;
+}
+
+bool UTBHelmComponent::IsBlocked(const ATBCharacter* Character) const
+{
+	const ATBShip* Ship = GetShip();
+	return Ship && !Ship->MayTakeHelm(Character);
 }
 
 bool UTBHelmComponent::Interact(ATBCharacter* Character)
 {
-	return CanInteract(Character) && TakeHelm(Character, Character->GetController());
+	return CanInteract(Character) && !IsBlocked(Character) && TakeHelm(Character, Character->GetController());
 }
 
 bool UTBHelmComponent::GetStandTransform(float HalfHeight, FTransform& OutStand, UPrimitiveComponent** OutBase) const
@@ -89,6 +103,17 @@ bool UTBHelmComponent::TakeHelm(ATBCharacter* Character, AController* Controller
 	if (UTBRudderComponent* Rudder = Ship->GetRudder())
 	{
 		Rudder->SetRudder(0.f);
+	}
+
+	// Phase 4 spec 1.6: a ship taken at the helm (adrift, from an AI, or a flagged capture) becomes the player's.
+	if (ATBPlayerState* Player = Controller->IsPlayerController() ? Controller->GetPlayerState<ATBPlayerState>() : nullptr;
+		Player && !Ship->IsOwnerOrCrew(Player))
+	{
+		if (Ship->GetOwnerPlayer())
+		{
+			TBPvP::NoteShipHarmed(Player, Ship); // a capture is harm: both sides are in the fight
+		}
+		Ship->SetOwnerPlayer(Player);
 	}
 
 	Character->EnterHelm(Ship, Stand);

@@ -25,6 +25,8 @@ public:
 	virtual bool CanInteract(const ATBCharacter* Character) const override;
 	virtual FText GetPrompt(const ATBCharacter* Character) const override;
 	virtual bool Interact(ATBCharacter* Character) override;
+	/** Phase 4 T6: the ship in reach belongs to (or carries) a player who, or whose thrower, flies no colours. */
+	virtual bool IsBlocked(const ATBCharacter* Character) const override;
 
 	/** The nearest ship that can be grappled from this point now, or null. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Grapple")
@@ -56,4 +58,8 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Grapple")
 	FText CutPrompt;
+
+	/** Shown instead of the throw when the flag rules forbid it (spec 7). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Grapple")
+	FText NoColoursPrompt;
 };

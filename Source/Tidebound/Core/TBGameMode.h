@@ -49,9 +49,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
 	bool ToggleGrapple(APlayerController* Player);
 
-	/** Test (tb.TeleportAboard): put Player's on-foot character on the nearest afloat ship's deck, by its wheel. */
+	/** Test (tb.TeleportAboard): put Player's on-foot character on the nearest afloat ship's deck, by its wheel (`free`: no player at its helm). */
 	UFUNCTION(BlueprintCallable, Category = "Tidebound|Debug")
-	bool TeleportAboard(APlayerController* Player);
+	bool TeleportAboard(APlayerController* Player, bool bFreeHelmOnly = false);
 
 	/**
 	 * Test (tb.Muster, Phase 4 T3): every other player leaves their helm (or wherever they are on foot) and stands on the deck

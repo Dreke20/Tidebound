@@ -26,6 +26,8 @@ public:
 	virtual bool CanInteract(const ATBCharacter* Character) const override;
 	virtual FText GetPrompt(const ATBCharacter* Character) const override;
 	virtual bool Interact(ATBCharacter* Character) override;
+	/** Someone else's ship (Phase 4 T6): the prompt says whose, and the helm refuses unless it is a flagged capture. */
+	virtual bool IsBlocked(const ATBCharacter* Character) const override;
 
 	/** Command (authority): Character takes the wheel; Controller (its player) then sails the ship. */
 	bool TakeHelm(ATBCharacter* Character, AController* Controller, bool bBlendView = true);

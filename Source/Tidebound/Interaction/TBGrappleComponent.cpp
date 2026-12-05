@@ -6,6 +6,8 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipLashComponent.h"
+#include "Core/TBPlayerState.h"
+#include "Core/TBPvP.h"
 #include "Tidebound.h"
 
 #define LOCTEXT_NAMESPACE "TBGrapple"
@@ -15,6 +17,7 @@ UTBGrappleComponent::UTBGrappleComponent()
 	FocusRadius = 60.f;
 	ThrowPrompt = LOCTEXT("Throw", "Throw grapples");
 	CutPrompt = LOCTEXT("Cut", "Cut lines");
+	NoColoursPrompt = LOCTEXT("NoColours", "They fly no colours");
 }
 
 ATBShip* UTBGrappleComponent::GetShip() const
@@ -128,7 +131,22 @@ bool UTBGrappleComponent::CanInteract(const ATBCharacter* Character) const
 
 FText UTBGrappleComponent::GetPrompt(const ATBCharacter* Character) const
 {
-	return IsHoldingLines() ? CutPrompt : ThrowPrompt;
+	if (IsHoldingLines())
+	{
+		return CutPrompt;
+	}
+	return IsBlocked(Character) ? NoColoursPrompt : ThrowPrompt;
+}
+
+bool UTBGrappleComponent::IsBlocked(const ATBCharacter* Character) const
+{
+	if (IsHoldingLines())
+	{
+		return false; // cutting is always allowed
+	}
+	const ATBShip* Target = FindGrappleTarget();
+	const ATBPlayerState* Player = TBPvP::GetCharacterPlayer(Character);
+	return Target && TBPvP::CheckShip(Player, Target) == ETBHarm::Protected;
 }
 
 bool UTBGrappleComponent::Interact(ATBCharacter* Character)
@@ -137,7 +155,16 @@ bool UTBGrappleComponent::Interact(ATBCharacter* Character)
 	{
 		return false;
 	}
-	const bool bDone = IsHoldingLines() ? CutLines() : ThrowGrapple(FindGrappleTarget());
+	if (IsBlocked(Character))
+	{
+		return false;
+	}
+	ATBShip* Target = IsHoldingLines() ? nullptr : FindGrappleTarget();
+	const bool bDone = IsHoldingLines() ? CutLines() : ThrowGrapple(Target);
+	if (bDone && Target)
+	{
+		TBPvP::NoteShipHarmed(TBPvP::GetCharacterPlayer(Character), Target); // grappling another player's ship is harm
+	}
 	if (bDone)
 	{
 		OnInteracted.Broadcast(this, Character);

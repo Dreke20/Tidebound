@@ -1,4 +1,5 @@
 #include "Ships/TBShipMovementComponent.h"
+#include "Weapons/TBCannonball.h"
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipLashComponent.h"
@@ -25,6 +26,15 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "Core/TBNetSettings.h"
 #include "Net/UnrealNetwork.h"
 #include "Misc/ScopeExit.h"
+
+namespace
+{
+	/** Things a hull sweeps through rather than stopping at: people and cannonballs. */
+	bool NeverStopsShip(const AActor* Actor)
+	{
+		return Cast<ACharacter>(Actor) || Cast<ATBCannonball>(Actor);
+	}
+}
 
 namespace TBShipMovement
 {
@@ -648,10 +658,11 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	FHitResult Hit;
 	// A foundering hull goes straight down: no sweep, so the water body's collision or the sea floor can't hold it up.
 	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ bControlEnabled, Hit);
-	if (Hit.IsValidBlockingHit() && Cast<ACharacter>(Hit.GetActor()))
+	if (Hit.IsValidBlockingHit() && NeverStopsShip(Hit.GetActor()))
 	{
 		// A person (a swimmer alongside, someone on a pier) never stops a ship: ignore them from now on and finish the
-		// move. The character's own movement pushes it out of the hull.
+		// move. The character's own movement pushes it out of the hull. Nor does a cannonball passing through a hull the
+		// flag rules protect (Phase 4 T6); a ball that strikes a hull ends there and stops colliding.
 		UpdatedPrimitive->IgnoreActorWhenMoving(Hit.GetActor(), true);
 		const FVector Rest = Delta * (1.f - Hit.Time);
 		Hit = FHitResult();
@@ -726,10 +737,10 @@ void UTBShipMovementComponent::TickFollower(const FTransform& Follow, float Targ
 	ForwardSpeed = FMath::Max(0.f, static_cast<float>(FVector::DotProduct(Velocity, Forward)) / TBShipMovement::CmPerMeter);
 	SidewaysSpeed = static_cast<float>(FVector::DotProduct(Velocity, Right)) / TBShipMovement::CmPerMeter;
 
-	// Swept like a free ship (the partner is ignored while lashed). People never stop it, as in TickComponent.
+	// Swept like a free ship (the partner is ignored while lashed). People and shots never stop it, as in TickComponent.
 	FHitResult Hit;
 	SafeMoveUpdatedComponent(Delta, NewRotation, /*bSweep*/ true, Hit);
-	if (Hit.IsValidBlockingHit() && Cast<ACharacter>(Hit.GetActor()))
+	if (Hit.IsValidBlockingHit() && NeverStopsShip(Hit.GetActor()))
 	{
 		UpdatedPrimitive->IgnoreActorWhenMoving(Hit.GetActor(), true);
 		const FVector Rest = Delta * (1.f - Hit.Time);

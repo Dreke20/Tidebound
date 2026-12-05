@@ -225,7 +225,7 @@ New tuning lives in data, as before:
   - gathering, building and camp pieces;
   - island drift and tremors, anchors and the capstan;
   - per-player charting and the spyglass.
-- [ ] T6 Ownership, crew and the PvP flag:
+- [x] T6 Ownership, crew and the PvP flag (done 2026-12-05; see the T6 notes below):
   - ship owner and crew list;
   - flag rules (§7), the pennant, the flag HUD and nameplates.
 - [ ] **CHECKPOINT 3: Rod and a second player in the editor, flags down, then up.** Shots pass harmlessly while either flag is down, then the ships fight and board.
@@ -244,6 +244,26 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T6 notes (2026-12-05):**
+- **Settings:** the flag timers (raise 10 s, lower 60 s, combat lock 60 s) and the add-crew range (6 m) are developer settings, *Project Settings > Game > Tidebound PvP* (`UTBPvPSettings`), like `UTBNetSettings`, instead of a `DA_PvPSettings` asset: one set of rules for the whole server.
+- **Ownership:**
+  - The ship replicates `OwnerPlayer`, a `Crew` list and `bAISailed` (set while an AI controller possesses it).
+  - Taking the helm of an unowned or AI ship claims it; taking an owned ship's helm against its owner (allowed only when the rules allow harm) is a capture: ownership moves and the crew list clears. A raft a player builds is theirs. When the AI takes a ship back after respawn, its owner clears.
+  - Owner and crew may take the helm; anyone else sees "X's helm - not your ship".
+  - G adds or removes the player you look at as crew of your ship (the one you stand on, else your nearest).
+- **Flag rules (§7):** all in `TBPvP` (`CheckShip`, `MayHarmPlayer`, `NoteShipHarmed`).
+  - Your own or crewed ship is never harmed by you; AI ships are always fair game. Otherwise every player involved (the owner and everyone aboard, except allies) and the attacker must fly their colours.
+  - F1 raises (10 s) or lowers (60 s) the flag; pressing again mid-change cancels it. Lowering is refused within 60 s of harming or being harmed ("Can't strike your colours in a fight").
+  - Cannonballs: the server works out at launch which ships and characters the shot may not harm, and the shot passes through them on the server and every client. Hits, grapple throws and helm captures start the combat lock.
+  - Grapples can't be thrown at a protected ship ("They fly no colours").
+  - **Ramming:** ships do no damage to each other (only grounding on islands hurts), so there is no ramming rule yet.
+  - The helmsman's controller possesses the ship, so the character at the wheel has no player state: the player is found through the ship (`GetCharacterPlayer`, `GetShipCommander`).
+  - Hull sweeps ignore characters and cannonballs (a shot passing through a lashed ship had cut the lines as "fouled").
+- **HUD (KF14 parchment and brass, `UTBPvPHUDWidget`, no WBP):** the flag plate above the vitals (white, red or striped pennant with the seconds left), nameplates over other players within 50 m, or at any range through the spyglass (name in their colour, flag mark, health bar), and a notice line. A pennant on each ship's masthead is red while its owner's flag flies.
+- **Input:** `IA_Flag` (F1, on foot and at the helm) and `IA_AddCrew` (G, on foot). No gamepad buttons: the D-pad left and right are already Eat and Drink.
+- **Test commands:** `tb.Flag [0|1] [all]` (instant), `tb.PvPCheck` (logs flags, locks, owners, crew, what each may harm, the helm and grapple prompts), `tb.TakeHelm` (nearest helm through the real checks), `tb.Crew` (toggle the nearest other player), `tb.As <n|other> <cmd>` (run a command as another player), `tb.TeleportAboard free` (only ships with a free helm).
+- **Tested** with a dedicated server and 2 clients at 50 ms and 1% loss on `L_Wreckfall_MP`: each player took an AI ship's helm and owned it; lashed together with both flags down, then only one up, a full volley passed through (HP 600 stayed 600) and the lines held; with both up the volley hit (600 → 525) and both got the combat lock; lowering was then refused with the notice. Also checked: the raise and lower timers, the helm refusal, crew add and remove (notices, friendly both ways, "(crew: …)"), the flag plate, a nameplate and the red pennant. Not yet tried in play: a built raft's owner, the grapple prompt, nameplates through the spyglass.
 
 **T5 notes (2026-12-05):**
 - **Inventory:** replicates as a list of (resource, count) pairs. Characters send it to their own player only (`bReplicateToOwnerOnly`); chests and satchels send it to everyone, so their prompts show what is inside.

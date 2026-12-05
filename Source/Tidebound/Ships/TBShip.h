@@ -20,6 +20,8 @@ class UTBGrappleComponent;
 class UTBShipLashComponent;
 class UTBAnchorComponent;
 class ATBCharacter;
+class ATBPlayerState;
+class UMaterialInstanceDynamic;
 
 /**
  * Root actor of a ship. Owns the hull mesh (root) and, from later tasks, all ship components.
@@ -37,6 +39,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
 
 	/** Orbit the chase camera around the ship (mouse / right stick). X = yaw, Y = pitch. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Camera")
@@ -168,6 +171,35 @@ public:
 	UTBShipLashComponent* GetLash() const { return Lash; }
 	UTBGrappleComponent* GetGrapple(ETBBroadsideSide InSide) const { return InSide == ETBBroadsideSide::Port ? GrapplePort : GrappleStarboard; }
 
+	// ---- Owner and crew (Phase 4 spec 1.6, T6) ----
+
+	/** The player whose ship this is: who built it (the raft) or took it at the helm. Null = nobody's (an AI's, or adrift). */
+	UFUNCTION(BlueprintPure, Category = "Ship|Owner")
+	ATBPlayerState* GetOwnerPlayer() const { return OwnerPlayer; }
+
+	const TArray<TObjectPtr<ATBPlayerState>>& GetCrew() const { return Crew; }
+	bool IsCrew(const ATBPlayerState* Player) const;
+	bool IsOwnerOrCrew(const ATBPlayerState* Player) const;
+
+	/** An AI controller sails it (replicated, for clients' rules and the pennant): always fair game. */
+	bool IsAISailed() const { return bAISailed; }
+
+	/** Authority: a new owner (null = nobody). The crew list is the old owner's, so it is cleared. */
+	void SetOwnerPlayer(ATBPlayerState* NewOwner);
+
+	/** Authority: the owner's crew list. */
+	void AddCrew(ATBPlayerState* Player);
+	void RemoveCrew(ATBPlayerState* Player);
+
+	/**
+	 * Whether Character may take this helm (spec 1.6): an unowned ship, its owner or crew, or a flagged capture (both flagged,
+	 * nobody at the helm). False with OutWhy when not. Doesn't check that the helm is free; UTBHelmComponent does.
+	 */
+	bool MayTakeHelm(const ATBCharacter* Character, FText* OutWhy = nullptr) const;
+
+	/** "Rod's (crew: Sam)" for the HUD, or "yours (crew: Sam)" when Viewer owns it; empty when nobody owns it. */
+	FString GetOwnerText(const ATBPlayerState* Viewer) const;
+
 	/** The ship class name for the HUD (UTBShipData::DisplayName), or "Ship". */
 	UFUNCTION(BlueprintPure, Category = "Ship")
 	FText GetShipDisplayName() const;
@@ -207,6 +239,23 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship")
 	TObjectPtr<UStaticMeshComponent> HullMesh;
+
+	/**
+	 * Greybox pennant at the masthead (spec 7): PennantFlaggedColor when the owner's flag flies (and on AI ships, always fair
+	 * game), PennantUnflaggedColor when not. Mesh, material and place are set in each ship Blueprint; the material needs a
+	 * vector parameter named PennantColorParameter.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship|Owner")
+	TObjectPtr<UStaticMeshComponent> Pennant;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Owner")
+	FName PennantColorParameter = TEXT("Color");
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Owner")
+	FLinearColor PennantFlaggedColor = FLinearColor(0.75f, 0.04f, 0.02f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Owner")
+	FLinearColor PennantUnflaggedColor = FLinearColor(0.9f, 0.88f, 0.82f);
 
 	/** Chase camera arm. Uses absolute rotation so the ship's roll never reaches the camera. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ship|Camera")
@@ -371,6 +420,24 @@ private:
 
 	/** The helm commands come only from the player controller possessing this ship. */
 	bool IsHelmCommandAllowed() const;
+
+	UPROPERTY(Replicated)
+	TObjectPtr<ATBPlayerState> OwnerPlayer;
+
+	UPROPERTY(Replicated)
+	TArray<TObjectPtr<ATBPlayerState>> Crew;
+
+	UPROPERTY(Replicated)
+	bool bAISailed = false;
+
+	/** Local: colour the pennant for the owner's flag (cheap; only sets the material when it changes). */
+	void UpdatePennant();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> PennantMaterial;
+
+	bool bPennantFlagged = false;
+	bool bPennantSet = false;
 
 	/** Replicated so other players' clients don't offer the helm while someone stands at it. */
 	UPROPERTY(Replicated)

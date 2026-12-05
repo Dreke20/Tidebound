@@ -34,6 +34,13 @@ struct FTBShotNet
 	/** Synced server time (ATBGameState) of the launch. */
 	UPROPERTY()
 	double LaunchTime = 0.0;
+
+	/**
+	 * Ships and players the shot passes through without a hit or a splash (Phase 4 spec 7): the flag rules forbid the firer
+	 * to harm them. Worked out once by the server at the launch, so every machine flies the same shot.
+	 */
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> PassThrough;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCannonball*, Cannonball, ETBShotResult, Result, const FHitResult&, Hit);
@@ -48,6 +55,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCann
  * copy, timed like the ships it sees (UTBNetSettings::ShipNetInterpDelay behind the server), so a shot strikes the hull
  * where it looks to. A client's copy never does damage: it stops at what it hits and splashes in the sea itself. When
  * the server's shot ends it is torn off rather than destroyed, so each client's copy can finish its own flight.
+ * PvP (Phase 4 T6): a shot fired by a player passes through ships and players the flag rules protect from them (TBPvP).
  */
 UCLASS()
 class TIDEBOUND_API ATBCannonball : public AActor
@@ -131,7 +139,13 @@ private:
 	UPROPERTY(Replicated)
 	FTBShotNet ShotNet;
 
+	/** Ignore every actor in ShotNet.PassThrough (both the server's shot and the clients' copies). */
+	void ApplyPassThrough();
+
 	TWeakObjectPtr<AActor> FiringShip;
+
+	/** Server: the player who fired (null for the AI), for the combat lock on a hit. */
+	TWeakObjectPtr<class ATBPlayerState> Firer;
 	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
 	float Damage = 0.f;
 	FVector LaunchLocation = FVector::ZeroVector; // debug log only

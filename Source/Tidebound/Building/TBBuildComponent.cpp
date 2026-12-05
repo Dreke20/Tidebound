@@ -10,6 +10,7 @@
 #include "World/TBWaterQuery.h"
 #include "Ships/TBShip.h"
 #include "Interaction/TBAnchorComponent.h"
+#include "Core/TBPlayerState.h"
 #include "WaterBodyComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -166,6 +167,7 @@ AActor* UTBBuildComponent::PlacePiece(UTBBuildableData* Buildable, FVector Locat
 	Piece->FinishSpawning(Transform);
 	if (ATBShip* Ship = Cast<ATBShip>(Piece))
 	{
+		Ship->SetOwnerPlayer(Character->GetPlayerState<ATBPlayerState>()); // Phase 4 spec 1.6: a ship you build is yours
 		// The raft (spec 6) floats free with its anchor already let go, so it doesn't drift off before you board.
 		UTBAnchorComponent* Anchor = Ship->GetAnchor();
 		if (!Anchor || !Anchor->LetGoAnchor(/*bForce*/ true))

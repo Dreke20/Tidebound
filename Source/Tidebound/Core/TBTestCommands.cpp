@@ -2,6 +2,7 @@
 #include "Core/TBShipPlayerController.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
 #include "HAL/IConsoleManager.h"
 #include "Tidebound.h"
 
@@ -36,6 +37,31 @@ namespace TBTestCommands
 		}
 		Player->ServerTestCommand(Name, Args);
 	}
+
+	/** `tb.As other tb.TakeHelm`: run a test command as another player on the server, to drive a second client from one console. */
+	static FAutoRegister CmdAs(
+		TEXT("tb.As"),
+		TEXT("Test: `tb.As <n|other> <command> [args]` runs a test command as the nth player (join order, from 1) or the first other player."),
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			UWorld* World = Player.GetWorld();
+			if (!World || Args.Num() < 2)
+			{
+				return;
+			}
+			const bool bOther = Args[0] == TEXT("other");
+			int32 Index = FCString::Atoi(*Args[0]);
+			for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+			{
+				if (It->Get() && (bOther ? It->Get() != &Player : --Index == 0))
+				{
+					UE_LOG(LogTidebound, Log, TEXT("tb.As %s: %s"), *GetNameSafe(It->Get()->PlayerState), *Args[1]);
+					Run(*It->Get(), FName(*Args[1]), TArray<FString>(Args.GetData() + 2, Args.Num() - 2));
+					return;
+				}
+			}
+			UE_LOG(LogTidebound, Warning, TEXT("tb.As: no player %s"), *Args[0]);
+		});
 
 	FAutoRegister::FAutoRegister(const TCHAR* Name, const TCHAR* Help, FHandler Handler)
 		: CommandName(Name)

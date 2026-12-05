@@ -12,6 +12,7 @@ class UTBShipHUDWidget;
 class UTBOnFootHUDWidget;
 class UTBChartWidget;
 class UTBPrologueWidget;
+class UTBPvPHUDWidget;
 class ATBCharacter;
 
 /**
@@ -31,6 +32,17 @@ public:
 	/** A test console command typed by this player, run on the server for them (TBTestCommands). Not in shipping builds. */
 	UFUNCTION(Server, Reliable)
 	void ServerTestCommand(FName Name, const TArray<FString>& Args);
+
+	/** A line for this player's HUD ("They fly no colours", "Sam signs on as crew of your Sloop"). Shows for NoticeTime. */
+	UFUNCTION(Client, Reliable)
+	void ClientNotice(const FText& Text);
+
+	/** The latest notice and the local world time it arrived (for the HUD). */
+	const FText& GetNotice() const { return Notice; }
+	double GetNoticeTime() const { return NoticeTime; }
+
+	/** The other player the local character is looking at, within UTBPvPSettings::AddCrewRange (for the crew key). */
+	ATBCharacter* FindLookedAtPlayer() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -128,6 +140,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> RepairAction;
 
+	/** Raise or lower your PvP flag (F1); mapped in both IMC_OnFoot and IMC_Ship. Phase 4 T6. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> FlagAction;
+
+	/** Add the player you look at to your ship's crew, or take them off it (G). Phase 4 T6. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
+	TObjectPtr<UInputAction> AddCrewAction;
+
+	/** Looking at a player for the crew key: within this angle of the view's centre. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot", meta = (ClampMin = "0", ClampMax = "45", Units = "Degrees"))
+	float AddCrewAimAngle = 10.f;
+
 	/** Degrees of elevation per unit of mouse movement. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input", meta = (ClampMin = "0"))
 	float AimElevationMouseSensitivity = 0.1f;
@@ -167,6 +191,13 @@ protected:
 
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
 	TObjectPtr<UTBPrologueWidget> PrologueWidget;
+
+	/** Flag pennant, nameplates and notices (Phase 4 T6), on foot and at the helm. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBPvPHUDWidget> PvPHUDWidgetClass;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
+	TObjectPtr<UTBPvPHUDWidget> PvPHUDWidget;
 
 public:
 	/** Open or close the chart: shows the cursor for drawing a course; the game keeps running. */
@@ -217,6 +248,11 @@ private:
 	void OnSpyglassStarted(const FInputActionValue& Value);
 	void OnSpyglassCompleted(const FInputActionValue& Value);
 	void OnChart(const FInputActionValue& Value);
+	void OnFlag(const FInputActionValue& Value);
+	void OnAddCrew(const FInputActionValue& Value);
+
+	FText Notice;
+	double NoticeTime = -1.0e9;
 
 	bool bChartOpen = false;
 	/** RMB both leaves build mode and raises the spyglass: the press that left build mode doesn't also raise it. */
