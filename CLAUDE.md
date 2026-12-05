@@ -1,7 +1,8 @@
 # Tidebound — project guide for Claude Code
 
 Tidebound is an open-world Age-of-Sail survival MMO built in **Unreal Engine 5 (C++)** by a solo developer (Rod).
-Players sail, chart a drifting sea, survive, build ports and fight in real-time ship combat.
+Players sail a fixed open ocean with continents and port towns, follow three careers (trade, adventure, navy), work life skills and fight in real-time ship combat.
+**Direction v2 (approved 2026-12-05): `docs/Direction_v2.md`.** Inspired by Uncharted Waters Online and Black Desert Online mechanics, in our own world: no names, maps or content from them. No drifting or sinking islands.
 
 ## Current phase
 
@@ -17,7 +18,12 @@ Saves, accounts, economy, ports, crew NPCs and melee are out of scope for Phase 
 2. Walkable decks + boarding — gate: walk a moving ship and board another (passed)
 3. Wreckfall vertical slice — 30-minute prologue: survival, charting, anchoring, tier-1 camp (passed)
 4. **Multiplayer test** — 2–8 players, dedicated server, mutual-flag PvP ← current
-5. MMO layers — economy, guild ports, sieges, seasons
+5. Fixed world + first port towns — drift and sinking off, a continent coast, docking, towns on foot, the prologue ends at a port
+6. Trade — goods, markets, supply and prices, the trade career, cargo, the distance bonus, bargaining
+7. Careers + adventure — the three careers' storylines and ships, guild quests, discoveries, fame, skills, crew hiring (careers come from data; more are added later)
+8. Life skills + workers — gathering, processing, cooking, crafting, nodes and workers that keep working offline
+9. Shipbuilding + fleets — shipyards, ship parts and upgrades (which can fail), fleets
+10. Guilds + territory — guild ports, investment, node claims, sieges, seasons
 
 ## Locked design decisions
 
