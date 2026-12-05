@@ -40,6 +40,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTBHullEvent, UTBHullComponent*, Hul
  * - Flooding >= 1 or HP <= 0 starts the sink: control is cut and the hull settles, pitches and rolls toward the
  *   flooded end/side over SinkDuration, then hides. With bRespawnAfterSinking it returns, repaired, where it started.
  * Only the authority changes hull state.
+ * Network (Phase 4 T4): HP, flooding, leaks, the repair and the state replicate. Clients get each hit through
+ * MulticastHullHit (in hull space, so the splinters land on the hull as they see it) and the sinking, sunk and
+ * respawned events from the state. The hull's pose while flooding and sinking comes with the ship's net state.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBHullComponent : public UActorComponent
@@ -115,10 +118,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Hull", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "bRespawnAfterSinking"))
 	float RespawnDelay = 10.f;
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastHullHit(FVector_NetQuantize10 LocalLocation, float Damage, bool bOpenedLeak);
+
+	UFUNCTION()
+	void OnRep_State(ETBHullState OldState);
+
 	ATBShip* GetShip() const;
 	const UTBShipData* GetShipData() const;
 	bool HasHullAuthority() const;
@@ -137,19 +148,22 @@ private:
 	/** -1 (all aft) .. +1 (all forward), weighted by leak rate. */
 	float GetLeakEndBalance() const;
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Ship|Hull")
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Ship|Hull")
 	float HullHP = 0.f;
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Ship|Hull")
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Ship|Hull")
 	float Flooding = 0.f;
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Ship|Hull")
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Ship|Hull")
 	TArray<FTBLeak> Leaks;
 
-	UPROPERTY(VisibleInstanceOnly, Category = "Ship|Hull")
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_State, Category = "Ship|Hull")
 	ETBHullState State = ETBHullState::Afloat;
 
+	UPROPERTY(Replicated)
 	int32 RepairLeakIndex = INDEX_NONE;
+
+	UPROPERTY(Replicated)
 	float RepairElapsed = 0.f;
 
 	float SinkElapsed = 0.f;

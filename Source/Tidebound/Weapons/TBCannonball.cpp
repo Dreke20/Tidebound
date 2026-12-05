@@ -8,6 +8,9 @@
 #include "Ships/TBHullComponent.h"
 #include "WaterBodyComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Core/TBGameState.h"
+#include "Core/TBNetSettings.h"
+#include "Net/UnrealNetwork.h"
 // UE 5.8's own Niagara headers trip C4996 (GetAssetRegistryTags overrides); not our code.
 PRAGMA_DISABLE_DEPRECATION_WARNINGS
 #include "NiagaraFunctionLibrary.h"
@@ -52,11 +55,76 @@ ATBCannonball::ATBCannonball()
 	ProjectileMovement->bShouldBounce = false;
 	ProjectileMovement->ProjectileGravityScale = 1.f;
 	ProjectileMovement->bRotationFollowsVelocity = false;
+
+	bReplicates = true;
+	SetReplicatingMovement(false); // each client flies its own copy from the launch
+	SetNetUpdateFrequency(10.f);   // only the launch (initial) and the tear-off are ever sent
+}
+
+void ATBCannonball::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATBCannonball, ShotNet, COND_InitialOnly);
+}
+
+void ATBCannonball::PostNetInit()
+{
+	Super::PostNetInit();
+
+	// Client: fly from the launch, as far along as the ships this client sees (they are shown ShipNetInterpDelay behind).
+	FiringShip = GetOwner();
+	if (AActor* Ship = FiringShip.Get())
+	{
+		Collision->IgnoreActorWhenMoving(Ship, true);
+	}
+	const double ShownTime = ATBGameState::GetSyncedTime(this) - GetDefault<UTBNetSettings>()->ShipNetInterpDelay;
+	const float Age = FMath::Clamp(static_cast<float>(ShownTime - ShotNet.LaunchTime), 0.f, MaxLifetime);
+	const FVector Gravity(0.0, 0.0, ProjectileMovement->GetGravityZ());
+	const FVector Start = FVector(ShotNet.Start) + FVector(ShotNet.Velocity) * Age + 0.5 * Gravity * Age * Age;
+	SetActorLocation(Start, false, nullptr, ETeleportType::TeleportPhysics);
+	ProjectileMovement->Velocity = FVector(ShotNet.Velocity) + Gravity * Age;
+	LaunchLocation = ShotNet.Start;
+	LaunchPitchDeg = FVector(ShotNet.Velocity).Rotation().Pitch;
+}
+
+void ATBCannonball::TornOff()
+{
+	Super::TornOff();
+	// Client: the server's shot has ended. This copy is ours now; it ends when its own flight does.
+	if (bFinished)
+	{
+		Destroy();
+	}
+	else
+	{
+		SetLifeSpan(MaxLifetime); // a client can't time out a replicated actor, only a torn-off one
+	}
+}
+
+void ATBCannonball::RemoveShot()
+{
+	if (GetLocalRole() != ROLE_Authority)
+	{
+		return; // a client's copy waits for the tear-off (TornOff)
+	}
+	if (GetNetMode() != NM_Standalone && GetIsReplicated() && !GetTearOff())
+	{
+		// Server: let each client's copy finish its own flight instead of vanishing where the server's shot ended.
+		// (Hide only the mesh: the actor's hidden flag would replicate with the tear-off and hide the clients' copies.)
+		TearOff();
+		ForceNetUpdate();
+		SetLifeSpan(TearOffLinger);
+		return;
+	}
+	Destroy();
 }
 
 void ATBCannonball::InitShot(const FVector& LaunchVelocity, float InDamage, AActor* InFiringShip)
 {
 	ProjectileMovement->Velocity = LaunchVelocity;
+	ShotNet.Start = GetActorLocation();
+	ShotNet.Velocity = LaunchVelocity;
+	ShotNet.LaunchTime = ATBGameState::GetSyncedTime(this);
 	Damage = InDamage;
 	FiringShip = InFiringShip;
 	LaunchLocation = GetActorLocation();
@@ -75,7 +143,14 @@ float ATBCannonball::GetCollisionRadius() const
 void ATBCannonball::BeginPlay()
 {
 	Super::BeginPlay();
-	SetLifeSpan(MaxLifetime);
+	if (HasAuthority())
+	{
+		SetLifeSpan(MaxLifetime); // a client's copy sets its own in PostNetInit
+		if (const UTBNetSettings* Net = GetDefault<UTBNetSettings>())
+		{
+			SetNetCullDistanceSquared(FMath::Square(Net->ShipNetCullDistance)); // seen as far as the ships are
+		}
+	}
 	WaterBody = TBWater::FindOceanBody(GetWorld());
 	ProjectileMovement->OnProjectileStop.AddDynamic(this, &ATBCannonball::HandleProjectileStop);
 }
@@ -115,7 +190,16 @@ void ATBCannonball::LifeSpanExpired()
 		Hit.Location = Hit.ImpactPoint = GetActorLocation();
 		FinishShot(ETBShotResult::Expired, Hit);
 	}
-	Super::LifeSpanExpired();
+	if (GetLocalRole() != ROLE_Authority)
+	{
+		return; // a client's copy waits for the tear-off (TornOff)
+	}
+	if (GetTearOff())
+	{
+		Super::LifeSpanExpired(); // a torn-off shot: the server's has lingered long enough, or a client's copy ran out
+		return;
+	}
+	RemoveShot();
 }
 
 void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
@@ -160,8 +244,9 @@ void ATBCannonball::FinishShot(ETBShotResult Result, const FHitResult& Hit)
 	}
 	OnImpact.Broadcast(this, Result, Hit);
 
+	Mesh->SetVisibility(false); // local only (see RemoveShot)
 	if (Result != ETBShotResult::Expired)
 	{
-		Destroy();
+		RemoveShot();
 	}
 }

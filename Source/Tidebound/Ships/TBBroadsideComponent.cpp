@@ -9,6 +9,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Tidebound.h"
 
@@ -25,6 +26,7 @@ UTBBroadsideComponent::UTBBroadsideComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickGroup = TG_PostPhysics; // guns and arc use this frame's hull pose
+	SetIsReplicatedByDefault(true);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShapeMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
@@ -90,9 +92,23 @@ bool UTBBroadsideComponent::HasBroadsideAuthority() const
 	return Owner && Owner->HasAuthority();
 }
 
+bool UTBBroadsideComponent::CanSetElevation() const
+{
+	const APawn* Ship = Cast<APawn>(GetOwner());
+	return HasBroadsideAuthority() || (Ship && Ship->IsLocallyControlled());
+}
+
+void UTBBroadsideComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UTBBroadsideComponent, ElevationDeg, COND_SkipOwner);
+	DOREPLIFETIME(UTBBroadsideComponent, VolleyCount);
+	DOREPLIFETIME(UTBBroadsideComponent, bLoaded);
+}
+
 void UTBBroadsideComponent::SetElevation(float NewElevationDeg)
 {
-	if (!HasBroadsideAuthority())
+	if (!CanSetElevation())
 	{
 		return;
 	}
@@ -155,12 +171,46 @@ bool UTBBroadsideComponent::Fire()
 	{
 		return false;
 	}
+	++VolleyCount;
+	StartVolley();
+	if (AActor* Owner = GetOwner())
+	{
+		Owner->ForceNetUpdate(); // the volley shows on clients as soon as possible
+	}
+	return true;
+}
+
+void UTBBroadsideComponent::StartVolley()
+{
 	bLoaded = false;
 	NextGunIndex = 0;
 	StaggerTimer = 0.f;
 	OnSideFired.Broadcast(this);
 	UpdateVolley(0.f); // first gun this frame
-	return true;
+}
+
+void UTBBroadsideComponent::OnRep_VolleyCount()
+{
+	// A client's copy of a volley: muzzle effects and the reload timer, no shots. Not for the state a joining client receives.
+	if (HasBegunPlay() && !HasBroadsideAuthority() && GunPorts.Num() > 0 && GetShipData())
+	{
+		StartVolley();
+	}
+}
+
+void UTBBroadsideComponent::OnRep_Loaded()
+{
+	// The server's reload is the truth: a client still counting down snaps to loaded.
+	if (bLoaded && !HasBroadsideAuthority())
+	{
+		const bool bWasReloading = NextGunIndex != INDEX_NONE || ReloadRemaining > 0.f;
+		NextGunIndex = INDEX_NONE;
+		ReloadRemaining = 0.f;
+		if (bWasReloading && HasBegunPlay())
+		{
+			OnSideReloaded.Broadcast(this);
+		}
+	}
 }
 
 void UTBBroadsideComponent::UpdateVolley(float DeltaTime)
@@ -211,7 +261,7 @@ void UTBBroadsideComponent::FireGun(USceneComponent* GunPort)
 	const FVector LaunchVelocity = GetLaunchVelocity(Barrel);
 	const FTransform SpawnTransform(Barrel.Rotation(), GetMuzzleLocation(GunPort, Barrel));
 
-	if (Data->CannonballClass)
+	if (Data->CannonballClass && HasBroadsideAuthority()) // clients only show the muzzle; the server's shot replicates
 	{
 		if (ATBCannonball* Ball = World->SpawnActorDeferred<ATBCannonball>(Data->CannonballClass, SpawnTransform, Owner, Cast<APawn>(Owner),
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
@@ -343,10 +393,7 @@ void UTBBroadsideComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (HasBroadsideAuthority())
-	{
-		UpdateVolley(DeltaTime);
-	}
+	UpdateVolley(DeltaTime); // clients too: their copy of the volley and the reload
 
 	if (ShouldShowArc())
 	{

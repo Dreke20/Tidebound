@@ -27,6 +27,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBGunFiredEvent, UTBBroadsideCom
  * Ports are attached to the hull, so a gun's world direction already includes the ship's roll and pitch.
  * Fire() ripples the guns bow to stern FireStagger apart, each shot with random spread, then the side reloads.
  * While the local player aims this side, the predicted path of the middle gun is drawn as markers.
+ * Network (Phase 4 T4): the elevation is set on the machine that aims (the owning client, or the server for the AI) and
+ * sent with the fire command (ATBShip::ServerFireSide). Only the server fires shots. Clients see a volley through the
+ * replicated VolleyCount: they ripple the same guns for the muzzle effects (no shots) and run the reload timer themselves,
+ * snapping to loaded when the server says so.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBBroadsideComponent : public USceneComponent
@@ -38,16 +42,19 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	// ---- Commands (authority only) ----
+	// ---- Commands ----
 
-	/** Sets the gun elevation in degrees, clamped to the ship data's MinElevation..MaxElevation. */
+	/**
+	 * Sets the gun elevation in degrees, clamped to the ship data's MinElevation..MaxElevation. On the server, or on the
+	 * client that controls the ship (its aim is local and goes to the server with the fire command).
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
 	void SetElevation(float NewElevationDeg);
 
 	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
 	void AdjustElevation(float DeltaDeg);
 
-	/** Fires the side if it is loaded. Returns true if a volley started. */
+	/** Authority only: fires the side if it is loaded. Returns true if a volley started. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
 	bool Fire();
 
@@ -160,6 +167,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship|Broadside|Arc Preview", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ArcMinMarkerDistance = 800.f;
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -167,6 +176,14 @@ protected:
 private:
 	const UTBShipData* GetShipData() const;
 	bool HasBroadsideAuthority() const;
+	bool CanSetElevation() const;
+	void StartVolley();
+
+	UFUNCTION()
+	void OnRep_VolleyCount();
+
+	UFUNCTION()
+	void OnRep_Loaded();
 	void CollectGunPorts();
 	void UpdateVolley(float DeltaTime);
 	void FireGun(USceneComponent* GunPort);
@@ -179,8 +196,16 @@ private:
 	TArray<TObjectPtr<USceneComponent>> GunPortRefs; // keeps GunPorts referenced for GC
 
 	TArray<USceneComponent*> GunPorts;
+
+	/** Sent to everyone but the aiming player (who sets it locally), so their muzzle flashes point the right way. */
+	UPROPERTY(Replicated)
 	float ElevationDeg = 0.f;
 
+	/** Bumped by the server for each volley. */
+	UPROPERTY(ReplicatedUsing = OnRep_VolleyCount)
+	uint8 VolleyCount = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Loaded)
 	bool bLoaded = true;
 	int32 NextGunIndex = INDEX_NONE; // next gun to fire in the current volley
 	float StaggerTimer = 0.f;

@@ -141,6 +141,48 @@ void ATBShip::ServerLeaveHelm_Implementation()
 	}
 }
 
+void ATBShip::ServerFireSide_Implementation(ETBBroadsideSide InSide, float ElevationDeg)
+{
+	UTBBroadsideComponent* Broadside = GetBroadside(InSide);
+	if (IsHelmCommandAllowed() && Broadside && Broadside->IsLoaded())
+	{
+		Broadside->SetElevation(ElevationDeg); // clamped to the ship's range
+		FireSide(InSide);
+	}
+}
+
+void ATBShip::ServerRepairWorstLeak_Implementation()
+{
+	if (IsHelmCommandAllowed())
+	{
+		RepairWorstLeak();
+	}
+}
+
+void ATBShip::RequestFireSide(ETBBroadsideSide InSide)
+{
+	if (HasAuthority())
+	{
+		FireSide(InSide);
+	}
+	else if (const UTBBroadsideComponent* Broadside = GetBroadside(InSide); Broadside && Broadside->HasGuns() && IsAfloat())
+	{
+		ServerFireSide(InSide, Broadside->GetElevation());
+	}
+}
+
+void ATBShip::RequestRepairWorstLeak()
+{
+	if (HasAuthority())
+	{
+		RepairWorstLeak();
+	}
+	else
+	{
+		ServerRepairWorstLeak();
+	}
+}
+
 void ATBShip::BeginPlay()
 {
 	Super::BeginPlay();

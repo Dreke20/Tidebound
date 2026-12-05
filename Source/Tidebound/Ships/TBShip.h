@@ -72,6 +72,20 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerLeaveHelm();
 
+	/** Fire one side at the elevation the helmsman aimed (Phase 4 T4). The server checks the reload. */
+	UFUNCTION(Server, Reliable)
+	void ServerFireSide(ETBBroadsideSide InSide, float ElevationDeg);
+
+	/** Start plugging the worst leak (R at the helm). */
+	UFUNCTION(Server, Reliable)
+	void ServerRepairWorstLeak();
+
+	/** The local helmsman fires a side: at once on the server, otherwise through ServerFireSide with the local aim. */
+	void RequestFireSide(ETBBroadsideSide InSide);
+
+	/** The local helmsman starts a repair: at once on the server, otherwise through ServerRepairWorstLeak. */
+	void RequestRepairWorstLeak();
+
 	/** Command: start plugging the worst leak (authority). */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Hull")
 	bool RepairWorstLeak();

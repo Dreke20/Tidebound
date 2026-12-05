@@ -19,6 +19,23 @@ enum class ETBShotResult : uint8
 	Expired    // lifespan ran out in the air
 };
 
+/** A shot's launch, sent once to clients (Phase 4 T4). */
+USTRUCT()
+struct FTBShotNet
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FVector_NetQuantize10 Start = FVector::ZeroVector;
+
+	UPROPERTY()
+	FVector_NetQuantize10 Velocity = FVector::ZeroVector;
+
+	/** Synced server time (ATBGameState) of the launch. */
+	UPROPERTY()
+	double LaunchTime = 0.0;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCannonball*, Cannonball, ETBShotResult, Result, const FHitResult&, Hit);
 
 /**
@@ -27,6 +44,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FTBCannonballImpactEvent, ATBCann
  * wave surface at its position.
  * A hit on an actor with a UTBHullComponent calls its ApplyHit (the ship's effects component plays the splinters).
  * A miss into the sea plays SplashSystem / SplashSound here.
+ * Network (Phase 4 T4): only the server spawns shots. Each client gets the launch once (FTBShotNet) and flies its own
+ * copy, timed like the ships it sees (UTBNetSettings::ShipNetInterpDelay behind the server), so a shot strikes the hull
+ * where it looks to. A client's copy never does damage: it stops at what it hits and splashes in the sea itself. When
+ * the server's shot ends it is torn off rather than destroyed, so each client's copy can finish its own flight.
  */
 UCLASS()
 class TIDEBOUND_API ATBCannonball : public AActor
@@ -55,9 +76,17 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PostNetInit() override;
+	virtual void TornOff() override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void LifeSpanExpired() override;
+
+	/** The server keeps an ended shot this long (hidden) after tearing it off, so the tear-off reaches every client. */
+	UPROPERTY(EditDefaultsOnly, Category = "Cannonball", meta = (ClampMin = "0.1", Units = "Seconds"))
+	float TearOffLinger = 1.f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Cannonball")
 	TObjectPtr<USphereComponent> Collision;
@@ -95,6 +124,12 @@ private:
 	void HandleProjectileStop(const FHitResult& ImpactResult);
 
 	void FinishShot(ETBShotResult Result, const FHitResult& Hit);
+
+	/** Removes the shot where this machine may (the server, or a client once the server's shot is torn off). */
+	void RemoveShot();
+
+	UPROPERTY(Replicated)
+	FTBShotNet ShotNet;
 
 	TWeakObjectPtr<AActor> FiringShip;
 	TWeakObjectPtr<UWaterBodyComponent> WaterBody;

@@ -2,12 +2,59 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 UTBHullComponent::UTBHullComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickGroup = TG_PrePhysics; // flood effects reach movement this frame
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBHullComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBHullComponent, HullHP);
+	DOREPLIFETIME(UTBHullComponent, Flooding);
+	DOREPLIFETIME(UTBHullComponent, Leaks);
+	DOREPLIFETIME(UTBHullComponent, State);
+	DOREPLIFETIME(UTBHullComponent, RepairLeakIndex);
+	DOREPLIFETIME(UTBHullComponent, RepairElapsed);
+}
+
+void UTBHullComponent::MulticastHullHit_Implementation(FVector_NetQuantize10 LocalLocation, float Damage, bool bOpenedLeak)
+{
+	// Runs on the server too (in standalone, only there).
+	const AActor* Owner = GetOwner();
+	if (Owner && HasBegunPlay())
+	{
+		OnHullHit.Broadcast(this, Owner->GetActorTransform().TransformPosition(LocalLocation), Damage, bOpenedLeak);
+	}
+}
+
+void UTBHullComponent::OnRep_State(ETBHullState OldState)
+{
+	ATBShip* Ship = GetShip();
+	if (!Ship || !HasBegunPlay())
+	{
+		return;
+	}
+	// Collision isn't replicated: a sunk hull waiting to respawn mustn't block players or shots on this machine.
+	Ship->SetActorEnableCollision(State != ETBHullState::Sunk);
+	if (State == ETBHullState::Sinking && OldState == ETBHullState::Afloat)
+	{
+		Ship->SetAiming(false);
+		OnSinkingStarted.Broadcast(this);
+	}
+	else if (State == ETBHullState::Sunk)
+	{
+		OnSunk.Broadcast(this);
+	}
+	else if (State == ETBHullState::Afloat && OldState != ETBHullState::Afloat)
+	{
+		OnRespawned.Broadcast(this);
+	}
 }
 
 ATBShip* UTBHullComponent::GetShip() const
@@ -85,7 +132,7 @@ void UTBHullComponent::ApplyHit(FVector WorldLocation, FVector WorldNormal, floa
 
 	UE_LOG(LogTidebound, Log, TEXT("%s hull hit: -%.0f HP (%.0f/%.0f)%s, %d leak(s), flooding %.0f%%"),
 		*GetNameSafe(Ship), Damage, HullHP, Data->MaxHullHP, bLeak ? TEXT(", leak") : TEXT(""), Leaks.Num(), Flooding * 100.f);
-	OnHullHit.Broadcast(this, WorldLocation, Damage, bLeak);
+	MulticastHullHit(Ship->GetActorTransform().InverseTransformPosition(WorldLocation), Damage, bLeak); // OnHullHit everywhere
 
 	if (HullHP <= 0.f)
 	{

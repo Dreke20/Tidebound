@@ -451,7 +451,7 @@ void ATBShipPlayerController::OnFire(const FInputActionValue& Value)
 	ATBShip* Ship = GetShip();
 	if (Ship && Ship->IsAiming())
 	{
-		Ship->FireSide(Ship->GetAimSide());
+		Ship->RequestFireSide(Ship->GetAimSide());
 	}
 }
 
@@ -459,7 +459,7 @@ void ATBShipPlayerController::OnRepair(const FInputActionValue& Value)
 {
 	if (ATBShip* Ship = GetShip())
 	{
-		Ship->RepairWorstLeak();
+		Ship->RequestRepairWorstLeak();
 	}
 }
 

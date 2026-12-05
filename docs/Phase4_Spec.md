@@ -215,7 +215,7 @@ New tuning lives in data, as before:
   - taking and leaving the helm;
   - boarding a moving ship.
 - [x] **CHECKPOINT 2 (passed 2026-12-05): two players walk the same moving ship while a third steers it hard in a seaway, then board a second ship.** No falling through, sliding or rubber-banding.
-- [ ] T4 Combat over the network:
+- [x] T4 Combat over the network (done 2026-12-05; see the T4 notes below):
   - server-checked firing and replicated cannonballs;
   - hits, leaks, flooding, repair, sinking and respawn;
   - effects from events;
@@ -244,6 +244,22 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T4 notes (2026-12-05):**
+- **Firing:** `ServerFireSide(side, elevation)` on the ship. The aim and elevation stay on the helmsman's machine and go with the shot; the server checks it is the helmsman and the side is loaded. Repair is `ServerRepairWorstLeak`. The controller calls `RequestFireSide` / `RequestRepairWorstLeak`, which run at once on the server.
+- **Volleys on clients:** the broadside replicates a volley counter, whether it is loaded, and the elevation (to everyone but the helmsman). Clients ripple the same guns for the muzzle flash and boom, without shots, and run the reload timer themselves, snapping to loaded when the server says so. That drives the HUD's reload rows. Reload state goes to everyone, not just the owner and crew: it is two small values.
+- **Cannonballs:**
+  - Spawned only on the server. The launch (start, velocity, server time) is sent once. Each client flies its own copy, timed like the ships it sees (`ShipNetInterpDelay` behind), so a shot strikes the hull where it looks to. A client's copy never does damage: it stops at what it hits and splashes in the sea itself.
+  - When the server's shot ends it is torn off, not destroyed, so each client's copy finishes its own flight instead of vanishing early. Shots are sent as far as ships are (`ShipNetCullDistance`).
+  - A point-blank shot that hits on its first frame ends before it is ever sent; there is nothing to see in flight anyway.
+- **Hull:** HP, flooding, leaks, the repair and the state (afloat, sinking, sunk) replicate. Each hit reaches clients through an unreliable multicast in hull space, so the splinters and crunch land on the hull as each client sees it. Clients raise the sinking, sunk and respawned events from the state, drop the aim when their ship starts sinking, and turn collision off while it is sunk (collision isn't replicated). The pose while flooding and sinking already came with the ship's net state (T2).
+- **AI ships** fire at the nearest player ship in arc and range (done in T1), on the server.
+- **Tested** with a dedicated server and 2 clients at 100 ms each way and 1% loss: a lashed pair firing both sides.
+  - Every hit reached both clients (HP, leaks, flooding and the hit event within about 0.15 s).
+  - Each client's shots landed within about 35 cm of the server's.
+  - Each client's volley and reload followed the server's within about 0.12 s.
+  - Sinking, sunk (hidden, no collision) and respawn showed on both clients.
+  - Standalone firing and hits are unchanged.
 
 **T3 notes (2026-12-04):**
 - **Movement on ships:** the engine's character prediction with the ship part as the movement base. Clients send positions in the hull's frame. The server checks them with slack where the two machines can't agree exactly (`UTBCharacterMovementComponent::UseNetSlack`). Within the slack it takes the client's position; outside it, it corrects.
