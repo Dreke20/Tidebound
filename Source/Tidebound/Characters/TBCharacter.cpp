@@ -1,6 +1,8 @@
 #include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterData.h"
 #include "Characters/TBCharacterMovementComponent.h"
+#include "Characters/TBBodyAnimComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -157,6 +159,10 @@ ATBCharacter::ATBCharacter(const FObjectInitializer& ObjectInitializer)
 	Inventory->bReplicateToOwnerOnly = true;
 	Vitals = CreateDefaultSubobject<UTBVitalsComponent>(TEXT("Vitals"));
 	Build = CreateDefaultSubobject<UTBBuildComponent>(TEXT("Build"));
+	BodyAnim = CreateDefaultSubobject<UTBBodyAnimComponent>(TEXT("BodyAnim"));
+
+	// The skeletal body is only drawn: the capsule is what collides and what shots hit.
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
 void ATBCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -186,6 +192,12 @@ void ATBCharacter::BeginPlay()
 	CameraArm->SetRelativeLocation(FVector(0.f, 0.f, CharacterData->EyeHeight));
 	CameraArm->SocketOffset = FVector::ZeroVector;
 	Camera->SetFieldOfView(CharacterData->FieldOfView);
+
+	if (GetMesh()->GetSkeletalMeshAsset())
+	{
+		BodyMesh->SetHiddenInGame(true); // the skeletal body replaces the greybox
+		HeadMesh->SetHiddenInGame(true);
+	}
 
 	Vitals->OnDied.AddDynamic(this, &ATBCharacter::HandleDied);
 
@@ -645,6 +657,19 @@ void ATBCharacter::HandleDied(UTBVitalsComponent* DeadVitals)
 		PC->ClientSetCameraFade(true, FColor::Black, FVector2D(0.f, 1.f), Fade, /*bFadeAudio*/ false, /*bHoldWhenFinished*/ true);
 	}
 	GetWorldTimerManager().SetTimer(RespawnTimer, this, &ATBCharacter::Respawn, FMath::Max(Fade, CharacterData ? CharacterData->RespawnDelay : 2.5f), false);
+}
+
+void ATBCharacter::LeaveWorld()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	if (!IsDead())
+	{
+		DropSatchel();
+	}
+	Destroy();
 }
 
 void ATBCharacter::DropSatchel()
@@ -1126,6 +1151,7 @@ void ATBCharacter::UpdateCamera(float DeltaSeconds)
 	if (bHide != bBodyHidden)
 	{
 		bBodyHidden = bHide;
+		GetMesh()->SetOwnerNoSee(bHide);
 		BodyMesh->SetOwnerNoSee(bHide);
 		HeadMesh->SetOwnerNoSee(bHide);
 	}

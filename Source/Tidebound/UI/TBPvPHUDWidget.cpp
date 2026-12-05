@@ -2,6 +2,9 @@
 #include "Core/TBPlayerState.h"
 #include "Core/TBShipPlayerController.h"
 #include "Core/TBPvP.h"
+#include "Core/TBNetSettings.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
 #include "Characters/TBCharacter.h"
 #include "Survival/TBVitalsComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -181,20 +184,33 @@ void UTBPvPHUDWidget::PaintNotice(const FGeometry& AllottedGeometry, FSlateWindo
 {
 	const ATBShipPlayerController* PC = Cast<ATBShipPlayerController>(GetOwningPlayer());
 	const UWorld* World = GetWorld();
-	if (!PC || !World || PC->GetNotice().IsEmpty())
+	if (!PC || !World)
 	{
 		return;
 	}
-	const float Age = static_cast<float>(World->GetTimeSeconds() - PC->GetNoticeTime());
-	if (Age < 0.f || Age > NoticeTime)
+	FString Text;
+	float Alpha = 1.f;
+	// Nothing heard from the server for a while: say so (the engine gives up after its connection timeout, and the
+	// front-end then rejoins).
+	const UNetDriver* Driver = World->GetNetDriver();
+	const UNetConnection* Server = World->GetNetMode() == NM_Client && Driver ? Driver->ServerConnection.Get() : nullptr;
+	if (Server && FPlatformTime::Seconds() - Server->LastReceiveRealtime > GetDefault<UTBNetSettings>()->ConnectionQuietNotice)
 	{
-		return;
+		Text = LOCTEXT("ConnectionLost", "Connection lost - reconnecting").ToString();
 	}
-	const float Alpha = FMath::Clamp(NoticeTime - Age, 0.f, 1.f);
+	else
+	{
+		const float Age = static_cast<float>(World->GetTimeSeconds() - PC->GetNoticeTime());
+		if (PC->GetNotice().IsEmpty() || Age < 0.f || Age > NoticeTime)
+		{
+			return;
+		}
+		Alpha = FMath::Clamp(NoticeTime - Age, 0.f, 1.f);
+		Text = PC->GetNotice().ToString();
+	}
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", NoticeFontSize);
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-	const FString Text = PC->GetNotice().ToString();
 	const FVector2f Size = Measure->Measure(Text, Font);
 	const FVector2f Screen = FVector2f(AllottedGeometry.GetLocalSize());
 	const FVector2f Pos(Screen.X * 0.5f - Size.X * 0.5f, Screen.Y * 0.5f + NoticeOffsetY);

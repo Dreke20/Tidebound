@@ -79,5 +79,28 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Characters", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ClimbNetTolerance = 300.f;
 
+	/**
+	 * A player who drops out leaves their character in the world this long (spec 8). Rejoining with the same name within it
+	 * puts them back in it; after it, the character drops a satchel with what it carried and is removed.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Players", meta = (ClampMin = "0", Units = "Seconds"))
+	float DisconnectGraceTime = 60.f;
+
+	/** Players the server lets in at once. */
+	UPROPERTY(Config, EditAnywhere, Category = "Players", meta = (ClampMin = "1", ClampMax = "64"))
+	int32 MaxPlayers = 8;
+
+	/** A client that hears nothing from the server for this long shows "Connection lost - reconnecting". */
+	UPROPERTY(Config, EditAnywhere, Category = "Players", meta = (ClampMin = "0", Units = "Seconds"))
+	float ConnectionQuietNotice = 2.f;
+
+	/** After the connection drops, the front-end rejoins the last address this many times before giving up. */
+	UPROPERTY(Config, EditAnywhere, Category = "Players", meta = (ClampMin = "0", ClampMax = "20"))
+	int32 ReconnectAttempts = 3;
+
+	/** Seconds between those attempts. */
+	UPROPERTY(Config, EditAnywhere, Category = "Players", meta = (ClampMin = "0", Units = "Seconds"))
+	float ReconnectDelay = 3.f;
+
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 };

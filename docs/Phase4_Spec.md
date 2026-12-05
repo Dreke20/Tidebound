@@ -228,11 +228,12 @@ New tuning lives in data, as before:
 - [x] T6 Ownership, crew and the PvP flag (done 2026-12-05; see the T6 notes below):
   - ship owner and crew list;
   - flag rules (§7), the pennant, the flag HUD and nameplates.
-- [ ] **CHECKPOINT 3: Rod and a second player in the editor, flags down, then up.** Shots pass harmlessly while either flag is down, then the ships fight and board.
-- [ ] T7 Front-end and joining:
+- [x] **CHECKPOINT 3 (passed 2026-12-05): Rod and a second player in the editor, flags down, then up.** Shots pass harmlessly while either flag is down, then the ships fight and board.
+- [x] T7 Front-end and joining (done 2026-12-05; see the T7 notes below):
   - `L_FrontEnd`, Host / Join by address;
   - disconnect grace and reconnect;
-  - join in progress.
+  - join in progress;
+  - (added at Rod's request) the Gilded Charter character model on the player.
 - [ ] T8 Dedicated server:
   - With Rod's go-ahead to download it, build the UE 5.8 engine from source (§14.1).
   - The `TideboundServer` target; a packaged server and client.
@@ -244,6 +245,40 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T7 notes (2026-12-05):**
+- **Front-end:** `L_FrontEnd` (game mode `ATBFrontEndGameMode`) shows `UTBFrontEndWidget`, built in C++ on the KF14 parchment-and-brass plate, so there is no `WBP_FrontEnd`. It has your name, the server address (both remembered in `GameUserSettings.ini`), Host, Join by address, Quit and a status line.
+  - Host opens `L_Wreckfall_MP` as a listen server on port 7777. Join takes "host" or "host:port".
+  - `L_FrontEnd` is now the game's default map, so the packaged game and any dropped connection land there. `L_Wreckfall_MP` is the server default map. The editor still opens `L_SailTest`.
+- **Player name:** the engine always writes the local player's online nickname into the join URL as `Name=`, over the game's own. `UTBLocalPlayer` returns the name typed in the front-end instead, once one has been chosen that run. Started straight in a map (as in editor play), players keep their online nicknames, so editor clients stay distinct.
+- **In-game menu:** `IA_Menu` (Esc, gamepad Start) toggles the same plate with Resume, Leave to the front-end, and Quit. The game keeps running underneath. In the editor, Esc ends play, so use a packaged or standalone game to try it.
+- **Disconnect grace (`DisconnectGraceTime` 60 s):**
+  - When a player drops, their character stays in the world. It keeps their player state, so their flag, colour, chart, ships and crew places, and the flag rules still apply to it. With no one at the controls it still rides the deck.
+  - If they were at the helm, they let go of it and the ship furls its sails. The ship used to be destroyed with the leaving player; it no longer is.
+  - Rejoining with the same name within the grace gives back that player state and character, along with the inventory. If the character died meanwhile, they wake anew.
+  - When the grace runs out, the character drops a satchel with what it carried and goes. Its player state leaves its ships (owner cleared, crew removed) and goes too.
+  - `tb.Away` lists the characters waiting.
+  - Anyone can claim an away character by its name. That is fine for friends; real accounts are out of scope for Phase 4.
+- **Joining and reconnecting:** `UTBGameInstance` runs Host, Join and Leave.
+  - When a client's connection drops, the engine returns it to the front-end. There it rejoins the last address up to `ReconnectAttempts` (3) times, `ReconnectDelay` (3 s) apart, with the status line showing "Connection lost - reconnecting".
+  - In game, after `ConnectionQuietNotice` (2 s) of silence from the server, the HUD notice line says "Connection lost - reconnecting".
+  - A full server (`MaxPlayers`, 8) is refused at login.
+  - The engine's connect timeout is 60 s (longer in the editor), so a wrong address sits at "Waiting for server" until then.
+- **Join in progress:** replication already sends the current world. A late joiner wakes at a free player start on the beach.
+- **Character model (placeholder):** `SK_Char_GildedCharter` with `M_Char_GildedCharter` replaces the greybox body on `BP_TBCharacter`. The greybox still shows if no skeletal mesh is set.
+  - Animation comes from the UE5 mannequin's unarmed set (engine template content, copied to `/Game/Characters/Mannequins`), retargeted with auto-generated IK rigs and `RTG_Mannequin_To_GildedCharter` into `Art/Characters/GildedCharter/Anims`.
+  - `UTBBodyAnimComponent` plays it with no Anim Blueprint: the idle/walk/run blend space, and the jump and fall after `MinAirTime`. It cuts between clips without blending; placeholder.
+  - The capsule still does all collision; the mesh has none.
+  - The supplied `_UE` FBX carried a ×100 scale on its root bone, which collapsed every animated pose to a point. It was re-exported from Blender in centimetre units (`SK_Char_GildedCharter_UE5Rig.fbx`).
+- **Data:** `UTBNetSettings` gained `DisconnectGraceTime`, `MaxPlayers`, `ConnectionQuietNotice`, `ReconnectAttempts` and `ReconnectDelay`.
+- **Tested in the editor:**
+  - Dedicated server with 2 clients: both Gilded Charter bodies drew and animated, on each machine.
+  - Disconnect and rejoin by name within the grace: same character, player state and colour, with 7 wood back on the owner only.
+  - Grace expiry: the body and player state were removed, and a satchel with 7 wood dropped.
+  - Late join: a new character on the beach. The joiner saw that satchel and the same island positions.
+  - Leaving at a helm under full sail: the sails went to 0, the ship and its ownership stayed, the body rode the deck, and the player got it back on rejoining.
+  - Two standalone front-ends: "Rod Test" hosted as Rod_Test, and "Sam" joined by address.
+  - The host leaving: Sam's client returned to the front-end and retried the address.
 
 **T6 notes (2026-12-05):**
 - **Settings:** the flag timers (raise 10 s, lower 60 s, combat lock 60 s) and the add-crew range (6 m) are developer settings, *Project Settings > Game > Tidebound PvP* (`UTBPvPSettings`), like `UTBNetSettings`, instead of a `DA_PvPSettings` asset: one set of rules for the whole server.

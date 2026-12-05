@@ -6,6 +6,24 @@
 
 class ATBShip;
 class ATBCharacter;
+class ATBPlayerState;
+
+/** A player who dropped out, whose character waits in the world for them (Phase 4 spec 8). */
+USTRUCT()
+struct FTBAwayPlayer
+{
+	GENERATED_BODY()
+
+	/** Their player state, kept inactive: ships still name it as owner or crew. */
+	UPROPERTY()
+	TObjectPtr<ATBPlayerState> Player;
+
+	UPROPERTY()
+	TObjectPtr<ATBCharacter> Body;
+
+	FString Name;
+	FTimerHandle GraceTimer;
+};
 
 /**
  * Spawns the player sloop with the ship player controller.
@@ -16,6 +34,9 @@ class ATBCharacter;
  *   your ship's helm.
  * - `tb.Grapple` (test): instantly lash your ship to the nearest other ship, or cut the lines if already lashed.
  * - `tb.TeleportAboard` (test): on foot, stand on the nearest ship's deck by its wheel.
+ * - `tb.Away` (test): log the players whose characters wait out the disconnect grace.
+ * Players who drop out keep their character in the world for UTBNetSettings::DisconnectGraceTime; rejoining with the same
+ * name puts them back in it (spec 8).
  * With bStartAtHelm the player starts as its character standing at the ship's wheel, already sailing.
  */
 UCLASS()
@@ -110,12 +131,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tidebound|Players", meta = (ClampMin = "0", Units = "Centimeters"))
 	float PlayerStartClearance = 1500.f;
 
+	/**
+	 * Server, as Player's controller goes (ATBShipPlayerController::PawnLeavingGame): keep their character in the world for
+	 * the grace time. At a helm they let go of it first and the ship furls its sails. False if there is no character to keep.
+	 */
+	bool KeepAway(APlayerController* Player);
+
+	/** Player's player state belongs to a character waiting out the grace (so it isn't destroyed with its controller). */
+	bool IsAway(const ATBPlayerState* Player) const;
+
+	/** tb.Away: logs the waiting characters and their grace left. */
+	void LogAway() const;
+
 protected:
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:
+	/** A player rejoining with an away player's name: give them back that player state and, if it still lives, the character. */
+	bool ResumeAway(APlayerController* NewPlayer);
+
+	/** The grace ran out: the character drops its satchel and goes; the player state leaves its ships and goes. */
+	void ExpireAway(ATBPlayerState* Player);
+
+	UPROPERTY()
+	TArray<FTBAwayPlayer> Away;
+
 	/** Spawns OnFootCharacterClass at Ship's wheel and hands it the helm for Controller (no view blend). */
 	ATBCharacter* SpawnHelmsman(ATBShip* Ship, AController* Controller);
 };

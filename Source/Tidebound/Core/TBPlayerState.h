@@ -125,6 +125,9 @@ public:
 protected:
 	virtual void CopyProperties(APlayerState* PlayerState) override;
 
+	/** Its player left: kept (inactive) while their character waits out the disconnect grace, else destroyed as usual. */
+	virtual void OnDeactivated() override;
+
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Tidebound|PvP")
 	ETBFlagState FlagState = ETBFlagState::Down;
 

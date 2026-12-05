@@ -18,6 +18,7 @@ class UTBClimbPointComponent;
 class UTBInventoryComponent;
 class UTBVitalsComponent;
 class UTBBuildComponent;
+class UTBBodyAnimComponent;
 class UTBBuildableData;
 class UNiagaraSystem;
 class USoundBase;
@@ -25,7 +26,8 @@ class USoundBase;
 /**
  * The player on foot (Phase 2). Walks decks, later takes helms, swims and boards.
  * One camera on a spring arm from eye height: arm length 0 = first person, ThirdPersonArmLength = third person,
- * blended by ToggleView. The greybox body (BodyMesh + HeadMesh, set in BP_TBCharacter) is hidden from its owner
+ * blended by ToggleView. The body (the skeletal Mesh, or the greybox BodyMesh + HeadMesh when no skeletal mesh is set,
+ * all set in BP_TBCharacter) is hidden from its owner
  * in first person. Input arrives as commands from ATBShipPlayerController.
  */
 UCLASS()
@@ -171,6 +173,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Character|Helm")
 	ATBShip* GetHomeShip() const { return HomeShip.Get(); }
 
+	/** Server: a disconnected player's body whose grace ran out (spec 8): drops a satchel with what it carried, then goes. */
+	void LeaveWorld();
+
 	/** Authority: park at the wheel. Teleports to Stand, stops moving and rides attached to the hull. */
 	void EnterHelm(ATBShip* Ship, const FTransform& Stand);
 
@@ -212,6 +217,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
 	TObjectPtr<UTBBuildComponent> Build;
+
+	/** Animates the skeletal body (ACharacter's Mesh, set in the Blueprint). With no skeletal mesh set, the greybox shows. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character")
+	TObjectPtr<UTBBodyAnimComponent> BodyAnim;
 
 	/** Played where the character falls into the sea (BP_TBCharacter: NS_Splash, S_Splash). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character|Effects")

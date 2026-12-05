@@ -13,6 +13,7 @@ class UTBOnFootHUDWidget;
 class UTBChartWidget;
 class UTBPrologueWidget;
 class UTBPvPHUDWidget;
+class UTBFrontEndWidget;
 class ATBCharacter;
 
 /**
@@ -47,6 +48,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	/** The player dropped out: their character stays in the world for the disconnect grace (ATBGameMode) instead of going. */
+	virtual void PawnLeavingGame() override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> ShipMappingContext;
@@ -144,6 +147,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> FlagAction;
 
+	/** Open or close the in-game menu: resume, leave, quit (Esc / gamepad Start). Phase 4 T7. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MenuAction;
+
 	/** Add the player you look at to your ship's crew, or take them off it (G). Phase 4 T6. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|On Foot")
 	TObjectPtr<UInputAction> AddCrewAction;
@@ -199,7 +206,18 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "HUD")
 	TObjectPtr<UTBPvPHUDWidget> PvPHUDWidget;
 
+	/** The in-game menu (the front-end plate in its in-game form). None = UTBFrontEndWidget. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
+	TSubclassOf<UTBFrontEndWidget> MenuWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTBFrontEndWidget> MenuWidget;
+
 public:
+	/** Open or close the in-game menu (the game keeps running underneath: it's a shared world). */
+	UFUNCTION(BlueprintCallable, Category = "Tidebound|UI")
+	void ToggleMenu();
+
 	/** Open or close the chart: shows the cursor for drawing a course; the game keeps running. */
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void SetChartOpen(bool bOpen);
@@ -249,6 +267,7 @@ private:
 	void OnSpyglassCompleted(const FInputActionValue& Value);
 	void OnChart(const FInputActionValue& Value);
 	void OnFlag(const FInputActionValue& Value);
+	void OnMenu(const FInputActionValue& Value);
 	void OnAddCrew(const FInputActionValue& Value);
 
 	FText Notice;

@@ -1,4 +1,5 @@
 #include "Core/TBShipPlayerController.h"
+#include "Core/TBGameMode.h"
 #include "Ships/TBShip.h"
 #include "Characters/TBCharacter.h"
 #include "Ships/TBRudderComponent.h"
@@ -12,6 +13,7 @@
 #include "UI/TBChartWidget.h"
 #include "UI/TBPrologueWidget.h"
 #include "UI/TBPvPHUDWidget.h"
+#include "UI/TBFrontEndWidget.h"
 #include "Core/TBPlayerState.h"
 #include "Core/TBPvPSettings.h"
 #include "Core/TBPvP.h"
@@ -87,6 +89,16 @@ void ATBShipPlayerController::BeginPlay()
 			}
 		}
 	}
+}
+
+void ATBShipPlayerController::PawnLeavingGame()
+{
+	ATBGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATBGameMode>() : nullptr;
+	if (GameMode && GameMode->KeepAway(this))
+	{
+		return;
+	}
+	Super::PawnLeavingGame();
 }
 
 void ATBShipPlayerController::SetupInputComponent()
@@ -196,6 +208,10 @@ void ATBShipPlayerController::SetupInputComponent()
 	{
 		EIC->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnToggleView);
 	}
+	if (MenuAction)
+	{
+		EIC->BindAction(MenuAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnMenu);
+	}
 	if (FlagAction)
 	{
 		EIC->BindAction(FlagAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnFlag);
@@ -301,6 +317,49 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 	{
 		// At the helm, E steps away from the wheel (IMC_Ship maps IA_Interact too). Helm commands go to the server.
 		Ship->ServerLeaveHelm();
+	}
+}
+
+void ATBShipPlayerController::OnMenu(const FInputActionValue& Value)
+{
+	ToggleMenu();
+}
+
+void ATBShipPlayerController::ToggleMenu()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	const bool bOpen = !(MenuWidget && MenuWidget->IsInViewport());
+	if (bOpen)
+	{
+		if (bChartOpen)
+		{
+			SetChartOpen(false); // one cursor user at a time
+		}
+		if (!MenuWidget)
+		{
+			const TSubclassOf<UTBFrontEndWidget> WidgetClass = MenuWidgetClass ? MenuWidgetClass : TSubclassOf<UTBFrontEndWidget>(UTBFrontEndWidget::StaticClass());
+			MenuWidget = CreateWidget<UTBFrontEndWidget>(this, WidgetClass);
+			if (!MenuWidget)
+			{
+				return;
+			}
+			MenuWidget->bInGameMenu = true;
+		}
+		MenuWidget->AddToViewport(10);
+		FInputModeGameAndUI Mode; // keys still reach the game, so the menu key closes it again
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(false);
+		SetInputMode(Mode);
+		SetShowMouseCursor(true);
+	}
+	else
+	{
+		MenuWidget->RemoveFromParent();
+		SetInputMode(FInputModeGameOnly());
+		SetShowMouseCursor(false);
 	}
 }
 

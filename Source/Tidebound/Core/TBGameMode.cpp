@@ -12,6 +12,9 @@
 #include "Core/TBGameState.h"
 #include "Core/TBPlayerState.h"
 #include "Core/TBTestCommands.h"
+#include "Core/TBNetSettings.h"
+#include "Ships/TBSailComponent.h"
+#include "TimerManager.h"
 #include "Tidebound.h"
 
 namespace
@@ -60,6 +63,17 @@ namespace
 			}
 		});
 
+	TBTestCommands::FAutoRegister CmdAway(
+		TEXT("tb.Away"),
+		TEXT("Test: log the players who dropped out and whose characters wait for them (disconnect grace)."),
+		[](APlayerController& Player, const TArray<FString>& Args)
+		{
+			if (const ATBGameMode* GameMode = GetGameMode(Player, TEXT("tb.Away")))
+			{
+				GameMode->LogAway();
+			}
+		});
+
 	TBTestCommands::FAutoRegister CmdMuster(
 		TEXT("tb.Muster"),
 		TEXT("Test: every other player leaves their helm and stands on the deck of your ship (the one you steer or stand on)."),
@@ -93,9 +107,164 @@ ATBGameMode::ATBGameMode()
 	PlayerStateClass = ATBPlayerState::StaticClass();
 }
 
+void ATBGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	if (ErrorMessage.IsEmpty() && GetNumPlayers() >= GetDefault<UTBNetSettings>()->MaxPlayers)
+	{
+		ErrorMessage = TEXT("The server is full.");
+	}
+}
+
+bool ATBGameMode::KeepAway(APlayerController* Player)
+{
+	ATBPlayerState* State = Player ? Player->GetPlayerState<ATBPlayerState>() : nullptr;
+	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	if (!State || !Pawn || !HasAuthority())
+	{
+		return false;
+	}
+	ATBCharacter* Body = Cast<ATBCharacter>(Pawn);
+	if (ATBShip* Ship = Cast<ATBShip>(Pawn))
+	{
+		// At the helm: let go of the wheel (no controller to hand it back to) and furl, so the ship doesn't sail off.
+		Body = Ship->GetHelmsman();
+		Player->UnPossess();
+		if (UTBHelmComponent* Helm = Ship->GetHelm())
+		{
+			Helm->LeaveHelm(false);
+		}
+		if (UTBSailComponent* Sails = Ship->GetSails())
+		{
+			Sails->SetSailLevel(0.f);
+		}
+	}
+	else
+	{
+		Player->UnPossess();
+	}
+	if (!Body || Body->IsDead())
+	{
+		return false; // nothing worth keeping: the usual clean-up
+	}
+	Body->SetPlayerState(State); // still them for the flag rules and the nameplate
+	if (UCharacterMovementComponent* Move = Body->GetCharacterMovement())
+	{
+		Move->bRunPhysicsWithNoController = true; // keep riding the deck and falling with no one at the controls
+		Move->StopMovementImmediately();
+	}
+
+	FTBAwayPlayer& Entry = Away.AddDefaulted_GetRef();
+	Entry.Player = State;
+	Entry.Body = Body;
+	Entry.Name = State->GetPlayerName();
+	const float Grace = GetDefault<UTBNetSettings>()->DisconnectGraceTime;
+	GetWorldTimerManager().SetTimer(Entry.GraceTimer, FTimerDelegate::CreateUObject(this, &ATBGameMode::ExpireAway, State), FMath::Max(0.01f, Grace), false);
+	UE_LOG(LogTidebound, Log, TEXT("%s dropped out; their character waits %.0f s."), *Entry.Name, Grace);
+	return true;
+}
+
+bool ATBGameMode::IsAway(const ATBPlayerState* Player) const
+{
+	return Player && Away.ContainsByPredicate([Player](const FTBAwayPlayer& Entry) { return Entry.Player == Player; });
+}
+
+void ATBGameMode::LogAway() const
+{
+	UE_LOG(LogTidebound, Log, TEXT("Away: %d"), Away.Num());
+	for (const FTBAwayPlayer& Entry : Away)
+	{
+		UE_LOG(LogTidebound, Log, TEXT("Away: %s body %s, %.0f s left"), *Entry.Name, *GetNameSafe(Entry.Body),
+			GetWorldTimerManager().GetTimerRemaining(Entry.GraceTimer));
+	}
+}
+
+void ATBGameMode::ExpireAway(ATBPlayerState* Player)
+{
+	const int32 Index = Away.IndexOfByPredicate([Player](const FTBAwayPlayer& Entry) { return Entry.Player == Player; });
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+	const FTBAwayPlayer Entry = Away[Index];
+	Away.RemoveAt(Index);
+	UE_LOG(LogTidebound, Log, TEXT("%s didn't come back in time; their character leaves the world."), *Entry.Name);
+	if (Entry.Body)
+	{
+		Entry.Body->LeaveWorld();
+	}
+	if (Entry.Player)
+	{
+		for (TActorIterator<ATBShip> Ship(GetWorld()); Ship; ++Ship)
+		{
+			if (Ship->GetOwnerPlayer() == Entry.Player)
+			{
+				Ship->SetOwnerPlayer(nullptr);
+			}
+			else if (Ship->IsCrew(Entry.Player))
+			{
+				Ship->RemoveCrew(Entry.Player);
+			}
+		}
+		Entry.Player->Destroy();
+	}
+}
+
+bool ATBGameMode::ResumeAway(APlayerController* NewPlayer)
+{
+	APlayerState* Fresh = NewPlayer ? NewPlayer->PlayerState.Get() : nullptr;
+	if (!Fresh)
+	{
+		return false;
+	}
+	const FString Name = Fresh->GetPlayerName();
+	const int32 Index = Away.IndexOfByPredicate([&Name](const FTBAwayPlayer& Entry) { return Entry.Player && Entry.Name == Name; });
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+	FTBAwayPlayer Entry = Away[Index];
+	Away.RemoveAt(Index);
+	GetWorldTimerManager().ClearTimer(Entry.GraceTimer);
+
+	// Swap in the old player state: their colour, flag, chart, and the ships that name them as owner or crew.
+	ATBPlayerState* Old = Entry.Player;
+	Old->SetUniqueId(Fresh->GetUniqueId());
+	Old->SetIsInactive(false);
+	Old->SetOwner(NewPlayer);
+	NewPlayer->SetPlayerState(Old);
+	Fresh->Destroy();
+
+	if (Entry.Body && !Entry.Body->IsDead())
+	{
+		if (UCharacterMovementComponent* Move = Entry.Body->GetCharacterMovement())
+		{
+			Move->bRunPhysicsWithNoController = false;
+		}
+		NewPlayer->Possess(Entry.Body);
+		NewPlayer->SetControlRotation(FRotator(0.f, Entry.Body->GetActorRotation().Yaw, 0.f));
+		UE_LOG(LogTidebound, Log, TEXT("%s is back, in their character."), *Name);
+	}
+	else
+	{
+		RestartPlayer(NewPlayer); // their body died while they were gone
+		UE_LOG(LogTidebound, Log, TEXT("%s is back; their character was lost, so they wake anew."), *Name);
+	}
+	return true;
+}
+
+void ATBGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
+{
+	if (ResumeAway(NewPlayer))
+	{
+		return;
+	}
+	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+}
+
 void ATBGameMode::PostLogin(APlayerController* NewPlayer)
 {
-	Super::PostLogin(NewPlayer);
+	// Colour first: Super::PostLogin starts the player, which may swap in a returning player's own state (ResumeAway).
 	if (ATBPlayerState* State = NewPlayer ? NewPlayer->GetPlayerState<ATBPlayerState>() : nullptr; State && PlayerColors.Num() > 0)
 	{
 		// The first colour no one has yet, else round the palette.
@@ -111,6 +280,7 @@ void ATBGameMode::PostLogin(APlayerController* NewPlayer)
 		const FLinearColor* Free = PlayerColors.FindByPredicate([&Used](const FLinearColor& C) { return !Used.Contains(C); });
 		State->SetPlayerColor(Free ? *Free : PlayerColors[(GetNumPlayers() - 1) % PlayerColors.Num()]);
 	}
+	Super::PostLogin(NewPlayer);
 	UE_LOG(LogTidebound, Log, TEXT("%s joined (%d players)."), *GetNameSafe(NewPlayer ? NewPlayer->PlayerState : nullptr), GetNumPlayers());
 }
 

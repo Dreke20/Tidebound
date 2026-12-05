@@ -1,4 +1,5 @@
 #include "Core/TBPlayerState.h"
+#include "Core/TBGameMode.h"
 #include "Characters/TBCharacter.h"
 #include "Characters/TBCharacterData.h"
 #include "Core/TBGameState.h"
@@ -525,6 +526,18 @@ void ATBPlayerState::SetPlayerColor(const FLinearColor& Color)
 		PlayerColor = Color;
 		ForceNetUpdate();
 	}
+}
+
+void ATBPlayerState::OnDeactivated()
+{
+	const ATBGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATBGameMode>() : nullptr;
+	if (GameMode && GameMode->IsAway(this))
+	{
+		SetIsInactive(true);
+		SetOwner(nullptr);
+		return;
+	}
+	Super::OnDeactivated();
 }
 
 void ATBPlayerState::CopyProperties(APlayerState* PlayerState)
