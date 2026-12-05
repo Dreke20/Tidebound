@@ -73,6 +73,15 @@ Exact settings:
 - **Animate** is **20 credits**. Do not use it — use Unreal's free animations (and retarget to a UE5 Mannequin rig) instead.
 - Always set the **variant count to 1**. Extra variants spend credits for nothing we need.
 
+### 3b. Or: Text to 3D (no reference image needed)
+
+Dreke's Studio has no Edit Image option, so when there's no clean single-object reference (most buildings and town props), use **Text to 3D** with a prompt Claude writes. Every prompt:
+- names one object only, with its rough size in metres;
+- describes materials from KF11 and the shape from the concept sheet (KF05 for the town, KF09 for deck props);
+- ends with the shared style line: *"painterly stylized realism, hand-painted textures, slightly exaggerated proportions, 17th-century Age of Sail, isolated object, no ground, no people"*.
+
+Keep the same settings as Image to 3D wherever Studio offers them: H3.5 Preview, texture on with 2K PBR, Ultra Mesh, 4K and Generate in Parts off, 1 variant.
+
 ### 4. Dreke saves the raw GLB
 
 Ask him to save the export as:
