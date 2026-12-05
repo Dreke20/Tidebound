@@ -131,9 +131,10 @@ Draft, 2026-12-05. Everything here is **placeholder art** (`docs/Art_Status.md`)
 - **About 1,600 Tripo credits** for Phase 5 props (about 35 generations).
 - To fit: the guild halls (15–17) share building shells with different signs and trims, and trees, rocks and foliage (40–42) use free CC0 assets painted toward KF11, not credits. Rod can change either.
 
-- **Real cost (2026-12-05):** about **60 credits** per 3D model (the dock section cost 70; the harbour master and warehouse 60 each). **Spent: 250. Left: about 1,350, about 22 models.** So Tripo is kept for what needs to look rich: buildings 8, 10–14, 18–19 (one shared hall shell for 15–17), and props 7, 25–27, 29, 31, 36–37. Claude builds the simple ones in Blender with the dock-section wood texture, at no credit cost: 2–6, 21–24, 28, 30, 32–35, 38–39.
+- **Real cost (2026-12-05):** about **60 credits** per 3D model (the dock section cost 70; the harbour master and warehouse 60 each). **Spent: 310. Left: about 1,290, about 21 models.** So Tripo is kept for what needs to look rich: buildings 8, 10–14, 18–19 (one shared hall shell for 15–17), and props 7, 25–27, 29, 31, 36–37. Claude builds the simple ones in Blender with the dock-section wood texture, at no credit cost: 2–6, 21–24, 28, 30, 32–35, 38–39.
 - **Done:** #1 dock section (70 credits): `GeneratedAssets/Models/GameReady/SM_DockSection_LOD0/1`, 4 m square, 12k tris. Before import: trim the corner posts flush with the deck.
 - **Done:** #10 harbour master's office: `SM_Bld_HarbourMaster_LOD0/1`, 9 m tall, about 6 × 6 m, 20k / 8k tris. It's a solid shell: its counter goes at the front door (outside), or a greybox room is cut in behind the door.
 - **Done:** #11 warehouse: `SM_Bld_Warehouse_LOD0/1`, 14 m long, 20k / 8k tris, with its paved apron, barrels and crates. Solid shell, as the harbour master.
 - **Done:** #12 inn: `SM_Bld_Inn_LOD0/1`, 11 m tall, 20k / 8k tris. Its sign reads "The Salty Flagon" (baked in); swap for a data-driven sign board later if each port's inn needs its own name.
+- **Done:** #8 lighthouse: `SM_Bld_Lighthouse_LOD0/1`, 22 m tall, 15k / 6k tris; the railing and lantern glazing held up.
 - **Text to Image tips:** say "standing directly on flat ground, no platform, no dock, no fence" for buildings; Studio's downloads are WebP, so check the extension (Claude converts them to PNG).
