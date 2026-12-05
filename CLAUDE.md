@@ -5,18 +5,18 @@ Players sail, chart a drifting sea, survive, build ports and fight in real-time 
 
 ## Current phase
 
-**Phase 1 — Sailing and broadsides: done** (gate passed 2026-12-04). Spec: `docs/Phase1_Spec.md`.
+**Phases 1–3: done** (Phase 3 gate passed 2026-12-04). Specs: `docs/Phase1_Spec.md`, `docs/Phase2_Spec.md`, `docs/Phase3_Spec.md`.
 
-**Phase 2 — Walkable decks and boarding** (spec approved 2026-12-04). Full spec: `docs/Phase2_Spec.md`. Work its task list in order.
-Crew, melee, interiors and multiplayer are out of scope for Phase 2 even if they seem easy.
+**Phase 4 — Multiplayer test** (spec approved 2026-12-04). Full spec: `docs/Phase4_Spec.md`. Work its task list in order.
+Saves, accounts, economy, ports, crew NPCs and melee are out of scope for Phase 4 even if they seem easy.
 
 ## Roadmap (for context only)
 
 0. Foundations — project, source control, art bible (done except project setup)
 1. Sailing + broadsides — gate: 10 minutes of sailing and shooting is fun (passed)
-2. **Walkable decks + boarding** — gate: walk a moving ship and board another ← current
-3. Wreckfall vertical slice — 30-minute prologue: survival, charting, anchoring, tier-1 camp
-4. Multiplayer test — 2–8 players, dedicated server, mutual-flag PvP
+2. Walkable decks + boarding — gate: walk a moving ship and board another (passed)
+3. Wreckfall vertical slice — 30-minute prologue: survival, charting, anchoring, tier-1 camp (passed)
+4. **Multiplayer test** — 2–8 players, dedicated server, mutual-flag PvP ← current
 5. MMO layers — economy, guild ports, sieges, seasons
 
 ## Locked design decisions

@@ -1,6 +1,6 @@
 # Phase 4 spec: Multiplayer test
 
-> **Decisions confirmed by Rod (2026-12-04).** The spec counts as approved once Rod passes the Phase 3 gate; don't start T1 before then. Rod kept the recommended answer to each question in §14, marked **(decided)**.
+> **Approved 2026-12-04** (Phase 3 gate passed; Rod confirmed every §14 decision, marked **(decided)**).
 
 **Goal:** 2–8 players in one world on a server they connect to, doing everything Phases 1–3 do:
 - sail, aim and fire broadsides;
