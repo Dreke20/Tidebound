@@ -53,9 +53,9 @@ public:
 
 	// ---- Commands (authority only) ----
 
-	/** A shot struck the hull. */
+	/** A shot (or a grounding) struck the hull. bCanLeak false: damage only, no hole even below the waterline. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Hull")
-	void ApplyHit(FVector WorldLocation, FVector WorldNormal, float Damage);
+	void ApplyHit(FVector WorldLocation, FVector WorldNormal, float Damage, bool bCanLeak = true);
 
 	/** Starts plugging the largest leak; it closes after RepairTime. False if there is nothing to repair or a repair is running. */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Hull")

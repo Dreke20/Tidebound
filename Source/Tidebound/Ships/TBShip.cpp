@@ -13,6 +13,7 @@
 #include "Interaction/TBAnchorComponent.h"
 #include "Ships/TBShipLashComponent.h"
 #include "Characters/TBCharacter.h"
+#include "World/TBIsland.h"
 #include "AI/TBShipAIController.h"
 #include "Engine/World.h"
 #include "Tidebound.h"
@@ -107,6 +108,29 @@ void ATBShip::BeginPlay()
 		Hull->OnRespawned.AddUniqueDynamic(this, &ATBShip::HandleHullRespawned);
 		Hull->OnSinkingStarted.AddUniqueDynamic(this, &ATBShip::HandleSinkingStarted);
 	}
+	if (ShipMovement)
+	{
+		ShipMovement->OnShipCollision.AddUniqueDynamic(this, &ATBShip::HandleShipCollision);
+	}
+}
+
+void ATBShip::HandleShipCollision(const FHitResult& Hit, float ImpactSpeed)
+{
+	const UTBShipData* Data = GetShipData();
+	if (!HasAuthority() || !Hull || !Data || Data->GroundingDamagePerSpeed <= 0.f || !Cast<ATBIsland>(Hit.GetActor()))
+	{
+		return;
+	}
+	const float Over = ImpactSpeed - Data->GroundingDamageMinSpeed;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Over <= 0.f || Now - LastGroundingDamageTime < Data->GroundingDamageCooldown)
+	{
+		return;
+	}
+	LastGroundingDamageTime = Now;
+	const float Damage = Over * Data->GroundingDamagePerSpeed;
+	UE_LOG(LogTidebound, Log, TEXT("%s ran aground on %s at %.1f m/s: %.0f hull damage"), *GetName(), *Hit.GetActor()->GetName(), ImpactSpeed, Damage);
+	Hull->ApplyHit(Hit.ImpactPoint, Hit.ImpactNormal, Damage, /*bCanLeak*/ Damage >= Data->GroundingLeakMinDamage);
 }
 
 void ATBShip::SetHelmsman(ATBCharacter* NewHelmsman)

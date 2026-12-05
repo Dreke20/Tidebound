@@ -232,6 +232,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0"))
 	float GroundingDrag = 2.5f;
 
+	/** Running aground (hitting an island's shore or shelf) faster than this damages the hull. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0", Units = "MetersPerSecond"))
+	float GroundingDamageMinSpeed = 1.5f;
+
+	/** Hull HP lost per m/s of impact speed above GroundingDamageMinSpeed. Below the waterline the hit also leaks. 0 = none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0"))
+	float GroundingDamagePerSpeed = 20.f;
+
+	/** After a damaging grounding, further hits within this long do no damage (one grounding, not one per frame). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0", Units = "Seconds"))
+	float GroundingDamageCooldown = 1.f;
+
+	/** A grounding only holes the hull (a leak, if below the waterline) when it does at least this much damage; a scrape doesn't. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grounding", meta = (ClampMin = "0"))
+	float GroundingLeakMinDamage = 15.f;
+
 	// ---------- Broadsides ----------
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Broadsides", meta = (ClampMin = "0"))

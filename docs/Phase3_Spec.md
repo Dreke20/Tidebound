@@ -500,7 +500,12 @@ Hold actions (gather, cook, haul in, weigh anchor) reuse `IA_Interact` (E / X) w
     - **Grounding at speed:** a hull driven onto Tidewright's steep shelf rode up it, about 2 m above the sea and climbing. A wave lifted it, the bed stopped it coming down, and pushing out of the slope lifted it further.
       - Now a frame's move may not leave the hull higher than both its start and its float height (`GroundedLiftTolerance`). It is never pushed down: pushing it down buried the raft's bow and let it plough up the beach.
       - Tested: the sloop at 1.9 m/s stops at the shelf and stays near the sea, at most sitting at crest height as a trough passes. The raft still stops on the east beach.
-      - Grounding still does no hull damage. That would be a design change, so it's left for Rod.
+      - Grounding damage (Rod, 2026-12-04: "add damage when you run aground but it depends on the speed"):
+        - Hitting an island's shore or shelf faster than `GroundingDamageMinSpeed` costs (speed − min) × `GroundingDamagePerSpeed` hull HP.
+        - One grounding counts once (`GroundingDamageCooldown`).
+        - It holes the hull (a leak below the waterline) only at `GroundingLeakMinDamage` or more.
+        - All are in `UTBShipData` › Grounding: sloop, target and Free Captains 1.5 m/s, 20 HP per m/s, leak from 15; the raft, made to be beached, 2.5 m/s and 10 HP per m/s.
+        - Tested: the sloop at 1.6 m/s scraped for 2 HP with no leak; at 2.8 m/s took 26 HP and a leak; at 8.3 m/s took 137. The raft run up the east beach took nothing.
     - **The chart while at the helm:** dying at the helm with the chart open now closes it (the fade would otherwise sit under it). Opening it at the helm keeps working.
     - **The Free Captains sloop firing while you are on foot on the raft:**
       - Fire back used to aim at the player's pawn, so it shot at you on its own deck or ashore.

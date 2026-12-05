@@ -327,6 +327,12 @@ private:
 	UFUNCTION()
 	void HandleSinkingStarted(UTBHullComponent* InHull);
 
+	/** Running aground: hull damage by impact speed (UTBShipData > Grounding). */
+	UFUNCTION()
+	void HandleShipCollision(const FHitResult& Hit, float ImpactSpeed);
+
+	float LastGroundingDamageTime = -1000.f;
+
 	TWeakObjectPtr<ATBCharacter> Helmsman;
 	TWeakObjectPtr<AController> YieldedController;
 };

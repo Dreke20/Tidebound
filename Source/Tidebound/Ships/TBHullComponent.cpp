@@ -63,7 +63,7 @@ float UTBHullComponent::GetRepairProgress() const
 	return FMath::Clamp(RepairElapsed / Data->RepairTime, 0.f, 1.f);
 }
 
-void UTBHullComponent::ApplyHit(FVector WorldLocation, FVector WorldNormal, float Damage)
+void UTBHullComponent::ApplyHit(FVector WorldLocation, FVector WorldNormal, float Damage, bool bCanLeak)
 {
 	const UTBShipData* Data = GetShipData();
 	ATBShip* Ship = GetShip();
@@ -77,7 +77,7 @@ void UTBHullComponent::ApplyHit(FVector WorldLocation, FVector WorldNormal, floa
 	// Leak if the hole is at or below LeakHeight above the local wave surface.
 	const UTBShipMovementComponent* Movement = Ship->GetShipMovement();
 	const float SeaZ = Movement ? Movement->GetWaterHeightAt(WorldLocation) : Ship->GetActorLocation().Z;
-	const bool bLeak = WorldLocation.Z <= SeaZ + Data->LeakHeight;
+	const bool bLeak = bCanLeak && WorldLocation.Z <= SeaZ + Data->LeakHeight;
 	if (bLeak)
 	{
 		AddLeak(Ship->GetActorTransform().InverseTransformPosition(WorldLocation), *Data);
