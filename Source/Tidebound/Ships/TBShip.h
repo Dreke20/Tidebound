@@ -53,6 +53,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Broadside")
 	bool FireSide(ETBBroadsideSide InSide);
 
+	// ---- Helm commands from the player at the wheel (Phase 4 T2): sent to the server, run there as the commands ----
+
+	/** Rudder, -1 (hard to port) .. +1 (hard to starboard). */
+	UFUNCTION(Server, Reliable)
+	void ServerSetRudder(float NewRudder);
+
+	/** Sail up (+1) or down (-1) one step. */
+	UFUNCTION(Server, Reliable)
+	void ServerStepSail(int8 Dir);
+
+	/** T held at the helm: weigh the anchor while true (UTBShipData::HelmWeighScale x the hand-hauling time). */
+	UFUNCTION(Server, Reliable)
+	void ServerSetHelmWeighing(bool bWeighing);
+
+	/** Step away from the wheel (E). */
+	UFUNCTION(Server, Reliable)
+	void ServerLeaveHelm();
+
 	/** Command: start plugging the worst leak (authority). */
 	UFUNCTION(BlueprintCallable, Category = "Ship|Hull")
 	bool RepairWorstLeak();
@@ -332,6 +350,12 @@ private:
 	void HandleShipCollision(const FHitResult& Hit, float ImpactSpeed);
 
 	float LastGroundingDamageTime = -1000.f;
+
+	/** Server: T is held at the helm. */
+	bool bHelmWeighing = false;
+
+	/** The helm commands come only from the player controller possessing this ship. */
+	bool IsHelmCommandAllowed() const;
 
 	TWeakObjectPtr<ATBCharacter> Helmsman;
 	TWeakObjectPtr<AController> YieldedController;

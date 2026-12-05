@@ -213,6 +213,7 @@ private:
 	void OnFire(const FInputActionValue& Value);
 	void OnRepair(const FInputActionValue& Value);
 	void OnWeighAnchor(const FInputActionValue& Value);
+	void OnWeighAnchorReleased(const FInputActionValue& Value);
 	void OnSpyglassStarted(const FInputActionValue& Value);
 	void OnSpyglassCompleted(const FInputActionValue& Value);
 	void OnChart(const FInputActionValue& Value);
@@ -220,4 +221,11 @@ private:
 	bool bChartOpen = false;
 	/** RMB both leaves build mode and raises the spyglass: the press that left build mode doesn't also raise it. */
 	bool bSpyglassBlockedUntilRelease = false;
+
+	/** The rudder last sent to the server, so a held key sends only changes. */
+	float LastSentRudder = 0.f;
+
+	/** Below this change the rudder isn't sent again. */
+	UPROPERTY(EditDefaultsOnly, Category = "Input|Net", meta = (ClampMin = "0"))
+	float RudderSendThreshold = 0.02f;
 };

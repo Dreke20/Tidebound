@@ -18,6 +18,13 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
 #include "Core/TBTestCommands.h"
+#include "Core/TBGameState.h"
+#include "Ships/TBRudderComponent.h"
+#include "GameFramework/PlayerState.h"
+#include "Engine/Engine.h"
+#include "Core/TBNetSettings.h"
+#include "Net/UnrealNetwork.h"
+#include "Misc/ScopeExit.h"
 
 namespace TBShipMovement
 {
@@ -27,6 +34,12 @@ namespace TBShipMovement
 		TEXT("tb.ShowSamples"),
 		0,
 		TEXT("1 = draw each ship's wave sample points: a sphere at the sampled water height (bow red, stern blue, port green, starboard yellow) joined to the hull."),
+		ECVF_Cheat);
+
+	TAutoConsoleVariable<int32> CVarShowNet(
+		TEXT("tb.ShowNet"),
+		0,
+		TEXT("1 = on clients, draw each ship's newest server state (red) joined to where it is shown (green), with the buffer, delay and ping."),
 		ECVF_Cheat);
 
 	/** The ship Player sails or stands on; else the nearest ship to them. */
@@ -93,6 +106,218 @@ UTBShipMovementComponent::UTBShipMovementComponent()
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
 	bUpdateOnlyIfRendered = false;
 	bAutoActivate = true;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBShipMovementComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBShipMovementComponent, NetState);
+}
+
+void UTBShipMovementComponent::NotifyTeleported()
+{
+	if (HasMovementAuthority())
+	{
+		++NetTeleportCount;
+	}
+}
+
+void UTBShipMovementComponent::WriteNetState()
+{
+	if (!UpdatedComponent)
+	{
+		return;
+	}
+	FTBShipNetState State;
+	State.Time = ATBGameState::GetSyncedTime(this);
+	State.Location = UpdatedComponent->GetComponentLocation();
+	State.Yaw = UpdatedComponent->GetComponentRotation().Yaw;
+	State.ForwardSpeed = ForwardSpeed;
+	State.SidewaysSpeed = SidewaysSpeed;
+	State.Lowered = FloodDraft + SinkDepth;
+	State.ListRoll = CurrentListRoll;
+	State.SinkPitch = SinkPitch;
+	State.SinkRoll = SinkRoll;
+	State.Grounding = static_cast<uint8>(FMath::RoundToInt(FMath::Clamp(Grounding, 0.f, 1.f) * 255.f));
+	State.TeleportCount = NetTeleportCount;
+	State.bControlEnabled = bControlEnabled;
+	NetState = State;
+}
+
+void UTBShipMovementComponent::OnRep_NetState()
+{
+	if (NetState.TeleportCount != LastClientTeleportCount)
+	{
+		LastClientTeleportCount = NetState.TeleportCount;
+		NetBuffer.Reset();
+		bNetSnap = true;
+	}
+	if (NetBuffer.Num() > 0 && NetState.Time <= NetBuffer.Last().Time)
+	{
+		return; // out of date
+	}
+	NetBuffer.Add(NetState);
+	const int32 Max = FMath::Max(2, GetDefault<UTBNetSettings>()->ShipNetBufferSize);
+	if (NetBuffer.Num() > Max)
+	{
+		NetBuffer.RemoveAt(0, NetBuffer.Num() - Max, EAllowShrinking::No);
+	}
+}
+
+void UTBShipMovementComponent::SampleWaves(const FVector& Location, float Yaw, const UTBShipData& Data, float& OutMeanHeight, float& OutPitch, float& OutRoll)
+{
+	float SumHeight = 0.f;
+	TArray<float, TInlineAllocator<8>> Heights;
+	const FRotator YawOnly(0.f, Yaw, 0.f);
+	for (const FVector& LocalPoint : Data.SamplePoints)
+	{
+		const FVector WorldPoint = Location + YawOnly.RotateVector(LocalPoint);
+		const float H = GetWaterHeightAt(WorldPoint);
+		Heights.Add(H);
+		SumHeight += H;
+#if ENABLE_DRAW_DEBUG
+		if (TBShipMovement::CVarShowSamples.GetValueOnGameThread() != 0)
+		{
+			static const FColor SampleColors[] = { FColor::Red, FColor::Blue, FColor::Green, FColor::Yellow };
+			const FColor Color = SampleColors[(Heights.Num() - 1) % UE_ARRAY_COUNT(SampleColors)];
+			const FVector OnWater(WorldPoint.X, WorldPoint.Y, H);
+			DrawDebugSphere(GetWorld(), OnWater, 40.f, 8, Color, false, -1.f, SDPG_Foreground, 2.f);
+			DrawDebugLine(GetWorld(), FVector(WorldPoint.X, WorldPoint.Y, Location.Z), OnWater, Color, false, -1.f, SDPG_Foreground, 2.f);
+		}
+#endif
+	}
+	const int32 NumSamples = Heights.Num();
+	OutMeanHeight = NumSamples > 0 ? SumHeight / NumSamples : GetWaterHeightAt(Location);
+	OutPitch = 0.f;
+	OutRoll = 0.f;
+	if (NumSamples >= 4)
+	{
+		// Order: bow, stern, port, starboard.
+		const float BowStern = FMath::Max(1.f, FMath::Abs(Data.SamplePoints[0].X - Data.SamplePoints[1].X));
+		const float Beam = FMath::Max(1.f, FMath::Abs(Data.SamplePoints[3].Y - Data.SamplePoints[2].Y));
+		OutPitch = FMath::RadiansToDegrees(FMath::Atan2(Heights[0] - Heights[1], BowStern));
+		// UE roll is positive when the starboard (+Y) side goes down, so higher water to starboard
+		// means negative roll (spec 2.1 writes the slope as Starboard - Port; sign adapted to UE).
+		OutRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[2] - Heights[3], Beam)) * Data.WaveRollScale;
+	}
+}
+
+void UTBShipMovementComponent::TickClient(float DeltaTime, const UTBShipData& Data)
+{
+	if (NetBuffer.Num() == 0)
+	{
+		return;
+	}
+	const UTBNetSettings* Net = GetDefault<UTBNetSettings>();
+	const double RenderTime = ATBGameState::GetSyncedTime(this) - Net->ShipNetInterpDelay;
+
+	// Position and heading at RenderTime: between the two states around it, before the oldest = the oldest, after the
+	// newest = carried on along the last motion for at most ShipNetExtrapolateMax.
+	FTBShipNetState Shown = NetBuffer.Last();
+	FVector XY = Shown.Location;
+	float Yaw = Shown.Yaw;
+	const FTBShipNetState& Newest = NetBuffer.Last();
+	if (RenderTime <= NetBuffer[0].Time)
+	{
+		Shown = NetBuffer[0];
+		XY = Shown.Location;
+		Yaw = Shown.Yaw;
+	}
+	else if (RenderTime >= Newest.Time)
+	{
+		if (NetBuffer.Num() >= 2)
+		{
+			const FTBShipNetState& Prev = NetBuffer[NetBuffer.Num() - 2];
+			const double Span = Newest.Time - Prev.Time;
+			const double Ahead = FMath::Min(RenderTime - Newest.Time, static_cast<double>(Net->ShipNetExtrapolateMax));
+			if (Span > UE_KINDA_SMALL_NUMBER)
+			{
+				const double A = Ahead / Span;
+				XY = FVector(Newest.Location) + (FVector(Newest.Location) - FVector(Prev.Location)) * A;
+				Yaw = Newest.Yaw + FMath::FindDeltaAngleDegrees(Prev.Yaw, Newest.Yaw) * static_cast<float>(A);
+			}
+		}
+	}
+	else
+	{
+		int32 i = 0;
+		while (i + 1 < NetBuffer.Num() && NetBuffer[i + 1].Time < RenderTime)
+		{
+			++i;
+		}
+		const FTBShipNetState& From = NetBuffer[i];
+		const FTBShipNetState& To = NetBuffer[i + 1];
+		const float A = static_cast<float>((RenderTime - From.Time) / FMath::Max(To.Time - From.Time, 1e-4));
+		XY = FMath::Lerp(FVector(From.Location), FVector(To.Location), A);
+		Yaw = From.Yaw + FMath::FindDeltaAngleDegrees(From.Yaw, To.Yaw) * A;
+		Shown = A < 0.5f ? From : To;
+		Shown.ForwardSpeed = FMath::Lerp(From.ForwardSpeed, To.ForwardSpeed, A);
+		Shown.SidewaysSpeed = FMath::Lerp(From.SidewaysSpeed, To.SidewaysSpeed, A);
+		Shown.Lowered = FMath::Lerp(From.Lowered, To.Lowered, A);
+		Shown.ListRoll = FMath::Lerp(From.ListRoll, To.ListRoll, A);
+		Shown.SinkPitch = FMath::Lerp(From.SinkPitch, To.SinkPitch, A);
+		Shown.SinkRoll = FMath::Lerp(From.SinkRoll, To.SinkRoll, A);
+	}
+
+	// Height, pitch and roll from this machine's waves, settled as the server does.
+	float MeanHeight, TargetPitch, TargetRoll;
+	SampleWaves(XY, Yaw, Data, MeanHeight, TargetPitch, TargetRoll);
+	const FVector Old = UpdatedComponent->GetComponentLocation();
+	const float TargetZ = MeanHeight + Data.DraftOffset - Shown.Lowered;
+	float NewZ;
+	if (bNetSnap)
+	{
+		NewZ = TargetZ;
+		CurrentPitch = TargetPitch;
+		CurrentWaveRoll = TargetRoll;
+	}
+	else
+	{
+		NewZ = FMath::FInterpTo(static_cast<float>(Old.Z), TargetZ, DeltaTime, Data.HeightInterpSpeed);
+		CurrentPitch = FMath::FInterpTo(CurrentPitch, TargetPitch, DeltaTime, Data.TiltInterpSpeed);
+		CurrentWaveRoll = FMath::FInterpTo(CurrentWaveRoll, TargetRoll, DeltaTime, Data.TiltInterpSpeed);
+	}
+	CurrentListRoll = Shown.ListRoll;
+	LastMeanWaveHeight = MeanHeight;
+	ForwardSpeed = Shown.ForwardSpeed;
+	SidewaysSpeed = Shown.SidewaysSpeed;
+	Grounding = Shown.Grounding / 255.f;
+	bControlEnabled = Shown.bControlEnabled;
+	SinkPitch = Shown.SinkPitch;
+	SinkRoll = Shown.SinkRoll;
+
+	// The heel is worked out here from the rudder (replicated) and the speed, as on the server.
+	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
+	const float Heel = bControlEnabled && Ship && Ship->GetRudder() ? Ship->GetRudder()->GetHeelRoll() : 0.f;
+	const FRotator NewRotation(CurrentPitch + Shown.SinkPitch, Yaw, CurrentWaveRoll + Heel + CurrentListRoll + Shown.SinkRoll);
+	const FVector NewLocation(XY.X, XY.Y, NewZ);
+	UpdatedComponent->SetWorldLocationAndRotation(NewLocation, NewRotation, /*bSweep*/ false, nullptr,
+		bNetSnap ? ETeleportType::TeleportPhysics : ETeleportType::None);
+
+	// Velocity for characters standing on the deck (they inherit it when they jump), horizontal like the server's.
+	Velocity = bNetSnap || DeltaTime <= 0.f ? FVector::ZeroVector : (NewLocation - Old) / DeltaTime;
+	Velocity.Z = 0.0;
+	UpdateComponentVelocity();
+	bNetSnap = false;
+
+#if ENABLE_DRAW_DEBUG
+	if (TBShipMovement::CVarShowNet.GetValueOnGameThread() != 0)
+	{
+		UWorld* World = GetWorld();
+		const FVector Latest(Newest.Location.X, Newest.Location.Y, NewZ + 600.f);
+		const FVector Here(NewLocation.X, NewLocation.Y, NewZ + 600.f);
+		DrawDebugSphere(World, Latest, 60.f, 8, FColor::Red, false, -1.f, SDPG_Foreground, 3.f);
+		DrawDebugSphere(World, Here, 60.f, 8, FColor::Green, false, -1.f, SDPG_Foreground, 3.f);
+		DrawDebugLine(World, Latest, Here, FColor::Yellow, false, -1.f, SDPG_Foreground, 3.f);
+		const APlayerController* Viewer = GEngine ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+		const APlayerState* PS = Viewer ? Viewer->PlayerState.Get() : nullptr;
+		const double Behind = (ATBGameState::GetSyncedTime(this) - Newest.Time) * 1000.0;
+		DrawDebugString(World, Here + FVector(0.f, 0.f, 150.f), FString::Printf(TEXT("%s  buf %d  newest %.0f ms old  %s  ping %.0f ms"),
+			*GetNameSafe(GetOwner()), NetBuffer.Num(), Behind, RenderTime > Newest.Time ? TEXT("EXTRAP") : TEXT("interp"),
+			PS ? PS->GetPingInMilliseconds() : 0.f), nullptr, FColor::White, 0.f, true);
+	}
+#endif
 }
 
 void UTBShipMovementComponent::BeginPlay()
@@ -272,6 +497,7 @@ void UTBShipMovementComponent::ResetMotion()
 	{
 		return;
 	}
+	NotifyTeleported();
 	ForwardSpeed = 0.f;
 	SidewaysSpeed = 0.f;
 	CurrentPitch = 0.f;
@@ -291,7 +517,7 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	const UTBShipData* Data = GetShipData();
-	if (!Data || !UpdatedComponent || ShouldSkipUpdate(DeltaTime) || !HasMovementAuthority() || DeltaTime <= 0.f)
+	if (!Data || !UpdatedComponent || ShouldSkipUpdate(DeltaTime) || DeltaTime <= 0.f)
 	{
 		return;
 	}
@@ -307,51 +533,25 @@ void UTBShipMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		}
 	}
 
+	if (!HasMovementAuthority())
+	{
+		TickClient(DeltaTime, *Data);
+		return;
+	}
+	ON_SCOPE_EXIT { WriteNetState(); }; // every way out of the server's tick
+
 	const FTransform Xform = UpdatedComponent->GetComponentTransform();
 	const FVector Location = Xform.GetLocation();
 	const float Yaw = UpdatedComponent->GetComponentRotation().Yaw;
 
 	// 1. Sample water at each point (flat water: all equal, so pitch/roll targets are 0).
 	const double SampleStart = bLogMovement ? FPlatformTime::Seconds() : 0.0;
-	float SumHeight = 0.f;
-	TArray<float, TInlineAllocator<8>> Heights;
-	const FRotator YawOnly(0.f, Yaw, 0.f);
-	for (const FVector& LocalPoint : Data->SamplePoints)
-	{
-		const FVector WorldPoint = Location + YawOnly.RotateVector(LocalPoint);
-		const float H = GetWaterHeightAt(WorldPoint);
-		Heights.Add(H);
-		SumHeight += H;
-#if ENABLE_DRAW_DEBUG
-		if (TBShipMovement::CVarShowSamples.GetValueOnGameThread() != 0)
-		{
-			static const FColor SampleColors[] = { FColor::Red, FColor::Blue, FColor::Green, FColor::Yellow };
-			const FColor Color = SampleColors[(Heights.Num() - 1) % UE_ARRAY_COUNT(SampleColors)];
-			const FVector OnWater(WorldPoint.X, WorldPoint.Y, H);
-			DrawDebugSphere(GetWorld(), OnWater, 40.f, 8, Color, false, -1.f, SDPG_Foreground, 2.f);
-			DrawDebugLine(GetWorld(), FVector(WorldPoint.X, WorldPoint.Y, Location.Z), OnWater, Color, false, -1.f, SDPG_Foreground, 2.f);
-		}
-#endif
-	}
-	const int32 NumSamples = Heights.Num();
-	const float MeanHeight = NumSamples > 0 ? SumHeight / NumSamples : GetWaterHeightAt(Location);
+	float MeanHeight, TargetPitch, TargetRoll;
+	SampleWaves(Location, Yaw, *Data, MeanHeight, TargetPitch, TargetRoll);
 	if (bLogMovement)
 	{
 		SampleTimeAccum += FPlatformTime::Seconds() - SampleStart;
 		++SampleTickCount;
-	}
-
-	float TargetPitch = 0.f;
-	float TargetRoll = 0.f;
-	if (NumSamples >= 4)
-	{
-		// Order: bow, stern, port, starboard.
-		const float BowStern = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[0].X - Data->SamplePoints[1].X));
-		const float Beam = FMath::Max(1.f, FMath::Abs(Data->SamplePoints[3].Y - Data->SamplePoints[2].Y));
-		TargetPitch = FMath::RadiansToDegrees(FMath::Atan2(Heights[0] - Heights[1], BowStern));
-		// UE roll is positive when the starboard (+Y) side goes down, so higher water to starboard
-		// means negative roll (spec 2.1 writes the slope as Starboard - Port; sign adapted to UE).
-		TargetRoll = FMath::RadiansToDegrees(FMath::Atan2(Heights[2] - Heights[3], Beam)) * Data->WaveRollScale;
 	}
 
 	// 2. Settle hull.

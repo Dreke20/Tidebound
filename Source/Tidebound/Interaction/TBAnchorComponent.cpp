@@ -6,6 +6,7 @@
 #include "Ships/TBShipMovementComponent.h"
 #include "World/TBIsland.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 #define LOCTEXT_NAMESPACE "TBAnchor"
@@ -16,6 +17,16 @@ UTBAnchorComponent::UTBAnchorComponent()
 	LetGoPrompt = LOCTEXT("LetGo", "Let go anchor");
 	HaulPrompt = LOCTEXT("Haul", "Haul in anchor");
 	SetRelativeLocation(FVector(560.0, 0.0, 200.0)); // the sloop's bow; each ship Blueprint sets its own
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBAnchorComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBAnchorComponent, bAnchored);
+	DOREPLIFETIME(UTBAnchorComponent, WeighProgress);
+	DOREPLIFETIME(UTBAnchorComponent, Island);
+	DOREPLIFETIME(UTBAnchorComponent, AnchorLocal);
 }
 
 ATBShip* UTBAnchorComponent::GetShip() const

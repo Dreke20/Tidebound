@@ -3,12 +3,20 @@
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipMovementComponent.h"
 #include "World/TBWindManager.h"
+#include "Net/UnrealNetwork.h"
 #include "Tidebound.h"
 
 UTBSailComponent::UTBSailComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBSailComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBSailComponent, TargetSailLevel);
 }
 
 void UTBSailComponent::BeginPlay()
@@ -31,7 +39,11 @@ void UTBSailComponent::BeginPlay()
 		AddTickPrerequisiteActor(WindManager.Get());
 	}
 
-	TargetSailLevel = SailLevel = FMath::Clamp(FMath::RoundToFloat(InitialSailLevel * 2.f) * 0.5f, 0.f, 1.f);
+	if (HasSailAuthority())
+	{
+		TargetSailLevel = FMath::Clamp(FMath::RoundToFloat(InitialSailLevel * 2.f) * 0.5f, 0.f, 1.f);
+	}
+	SailLevel = TargetSailLevel;
 }
 
 bool UTBSailComponent::HasSailAuthority() const
@@ -59,7 +71,7 @@ void UTBSailComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 
 	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
 	const UTBShipData* Data = Ship ? Ship->GetShipData() : nullptr;
-	if (!Data || !HasSailAuthority())
+	if (!Data)
 	{
 		return;
 	}
@@ -78,7 +90,7 @@ void UTBSailComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 				UE_LOG(LogTidebound, Warning, TEXT("%s: no ATBWindManager in the level, sails give no drive."), *GetNameSafe(GetOwner()));
 				bWarnedNoWind = true;
 			}
-			if (Movement.IsValid()) { Movement->SetDriveForce(0.f); Movement->SetLeewayAccel(0.f); }
+			if (Movement.IsValid() && HasSailAuthority()) { Movement->SetDriveForce(0.f); Movement->SetLeewayAccel(0.f); }
 			return;
 		}
 	}
@@ -100,7 +112,7 @@ void UTBSailComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 	const float LeewaySign = bWindFromStarboard ? -1.f : 1.f;
 	const float Leeway = LeewaySign * LeewayAccel * SailLevel * WindStrength * FMath::Sin(FMath::DegreesToRadians(WindAngleDeg));
 
-	if (Movement.IsValid())
+	if (Movement.IsValid() && HasSailAuthority())
 	{
 		Movement->SetDriveForce(DriveForce);
 		Movement->SetLeewayAccel(Leeway);

@@ -12,6 +12,8 @@ class UTBShipMovementComponent;
  * and feeds drive force and leeway into UTBShipMovementComponent every tick.
  *   WindAngle  = angle between the bow and where the wind comes FROM (0 = in irons, 180 = running)
  *   DriveForce = SailLevel x SailArea x WindStrength x Efficiency(WindAngle)
+ * Network: the commanded level is replicated; clients ease toward it and work out the wind values themselves (the wind
+ * matches on every machine), for the sail shape and the HUD. Only the server feeds the movement.
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBSailComponent : public UActorComponent
@@ -20,6 +22,7 @@ class TIDEBOUND_API UTBSailComponent : public UActorComponent
 
 public:
 	UTBSailComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -80,7 +83,9 @@ private:
 	TWeakObjectPtr<ATBWindManager> WindManager;
 	TWeakObjectPtr<UTBShipMovementComponent> Movement;
 
+	UPROPERTY(Replicated)
 	float TargetSailLevel = 0.f;
+
 	float SailLevel = 0.f;
 	float WindAngleDeg = 0.f;
 	float Efficiency = 0.f;

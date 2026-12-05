@@ -202,7 +202,7 @@ New tuning lives in data, as before:
   - Multiple players spawn on the beach in `L_Wreckfall_MP` (a copy of `L_Wreckfall`: no prologue, AI ships, spawn points).
   - The editor's play mode with 2–3 clients and a server runs without errors.
   - Check whether the Launcher engine can build the `TideboundServer` target, and report.
-- [ ] T2 Ships over the network:
+- [x] T2 Ships over the network (done 2026-12-04; see the T2 notes below):
   - `UTBShipNetState`, the server send and client smoothing.
   - Server calls for the helm commands, sail, rudder and anchor state.
   - Pitch and roll from local wave sampling on server time.
@@ -244,6 +244,23 @@ New tuning lives in data, as before:
   - a ship sinking with players aboard; two players at one capstan;
   - a tremor with players on the island; any remaining tuning numbers into data.
 - [ ] **GATE: stop. Rod and at least two friends play 30 minutes on the dedicated server over the internet (§ Goal).**
+
+**T2 notes (2026-12-04):**
+- **Ship state:** the movement component sends `FTBShipNetState` at `ShipNetSendRate`: position, yaw, speeds, how far the hull is lowered (flooding and sinking), list and sink pose, grounding, a teleport counter, and whether it can be controlled. The engine's movement replication is off for ships.
+- **Client smoothing:**
+  - Clients show each ship `ShipNetInterpDelay` behind, interpolating position and yaw. Past the newest state they carry it on for at most `ShipNetExtrapolateMax`.
+  - Height, pitch and roll come from the client's own wave sampling (`SampleWaves`, shared with the server). The heel comes from the replicated rudder.
+  - A teleport (respawn, refloat, an island step carrying an anchored ship) bumps the counter, so clients snap instead of gliding.
+- **Replicated state:** the commanded sail level, the rudder and whether anyone is at the wheel, and the anchor state (anchored, weigh progress, island and point). Clients ease the sail and rudder themselves.
+- **Helm commands** are server RPCs on the ship: `ServerSetRudder` (sent only on change), `ServerStepSail`, `ServerSetHelmWeighing` (T held; the server weighs) and `ServerLeaveHelm`. Each is accepted only from the player possessing the ship.
+- **Net tuning** is in Project Settings > Game > Tidebound Net (`UTBNetSettings`) instead of a `DA_NetSettings` asset.
+- **`tb.ShowNet 1`:** on clients, a red sphere marks the newest server state and a green sphere where the hull is shown, with the buffer size, how old the newest state is, interp or extrapolating, and the ping.
+- **`L_SailTest_MP`:** `L_SailTest` with 4 player starts 60 m apart, so each player gets a sloop at its helm.
+- **Tested** with a dedicated server and 2 clients, sailing through the RPCs:
+  - At ~100 ms round trip and 1% loss, each client showed every moving ship within 1 cm of the server's position 0.1 s earlier (median 0.3 cm).
+  - At ~200 ms round trip and 3% loss, the same.
+  - Standalone sailing is unchanged.
+- **Not yet replicated:** firing, aiming, repairs and the hull's HP and leaks (T4); vitals on the HUD (T5).
 
 **T1 notes (2026-12-04):**
 - The 12 player-0 uses are gone:

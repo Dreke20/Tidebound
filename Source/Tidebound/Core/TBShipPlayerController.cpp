@@ -123,7 +123,9 @@ void ATBShipPlayerController::SetupInputComponent()
 	}
 	if (WeighAnchorAction)
 	{
-		EIC->BindAction(WeighAnchorAction, ETriggerEvent::Triggered, this, &ATBShipPlayerController::OnWeighAnchor);
+		EIC->BindAction(WeighAnchorAction, ETriggerEvent::Started, this, &ATBShipPlayerController::OnWeighAnchor);
+		EIC->BindAction(WeighAnchorAction, ETriggerEvent::Completed, this, &ATBShipPlayerController::OnWeighAnchorReleased);
+		EIC->BindAction(WeighAnchorAction, ETriggerEvent::Canceled, this, &ATBShipPlayerController::OnWeighAnchorReleased);
 	}
 
 	// On foot. Only IMC_OnFoot maps these, so they never fire at the helm.
@@ -190,6 +192,7 @@ void ATBShipPlayerController::SetupInputComponent()
 
 void ATBShipPlayerController::HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn)
 {
+	LastSentRudder = 0.f;
 	ApplyMappingContexts();
 }
 
@@ -274,11 +277,8 @@ void ATBShipPlayerController::OnInteract(const FInputActionValue& Value)
 	}
 	else if (ATBShip* Ship = GetShip())
 	{
-		// At the helm, E steps away from the wheel (IMC_Ship maps IA_Interact too).
-		if (UTBHelmComponent* Helm = Ship->GetHelm())
-		{
-			Helm->LeaveHelm();
-		}
+		// At the helm, E steps away from the wheel (IMC_Ship maps IA_Interact too). Helm commands go to the server.
+		Ship->ServerLeaveHelm();
 	}
 }
 
@@ -352,9 +352,11 @@ ATBShip* ATBShipPlayerController::GetShip() const
 
 void ATBShipPlayerController::OnRudder(const FInputActionValue& Value)
 {
-	if (ATBShip* Ship = GetShip())
+	const float NewRudder = Value.Get<float>();
+	if (ATBShip* Ship = GetShip(); Ship && FMath::Abs(NewRudder - LastSentRudder) >= RudderSendThreshold)
 	{
-		Ship->GetRudder()->SetRudder(Value.Get<float>());
+		LastSentRudder = NewRudder;
+		Ship->ServerSetRudder(NewRudder);
 	}
 }
 
@@ -362,7 +364,8 @@ void ATBShipPlayerController::OnRudderReleased(const FInputActionValue& Value)
 {
 	if (ATBShip* Ship = GetShip())
 	{
-		Ship->GetRudder()->SetRudder(0.f);
+		LastSentRudder = 0.f;
+		Ship->ServerSetRudder(0.f);
 	}
 }
 
@@ -370,7 +373,7 @@ void ATBShipPlayerController::OnSailUp(const FInputActionValue& Value)
 {
 	if (ATBShip* Ship = GetShip())
 	{
-		Ship->GetSails()->StepSail(+1);
+		Ship->ServerStepSail(+1);
 	}
 }
 
@@ -378,7 +381,7 @@ void ATBShipPlayerController::OnSailDown(const FInputActionValue& Value)
 {
 	if (ATBShip* Ship = GetShip())
 	{
-		Ship->GetSails()->StepSail(-1);
+		Ship->ServerStepSail(-1);
 	}
 }
 
@@ -462,14 +465,18 @@ void ATBShipPlayerController::OnRepair(const FInputActionValue& Value)
 
 void ATBShipPlayerController::OnWeighAnchor(const FInputActionValue& Value)
 {
-	// Held at the helm: weigh at HelmWeighScale times the hand-hauling time (slower than the bow or the capstan).
-	ATBShip* Ship = GetShip();
-	UTBAnchorComponent* Anchor = Ship ? Ship->GetAnchor() : nullptr;
-	const UTBShipData* Data = Ship ? Ship->GetShipData() : nullptr;
-	if (Anchor && Data && Anchor->IsAnchored())
+	// Held at the helm: the server weighs while it is held (ATBShip::Tick).
+	if (ATBShip* Ship = GetShip(); Ship && Ship->IsAnchored())
 	{
-		const float Seconds = FMath::Max(Data->WeighTime * Data->HelmWeighScale, 0.1f);
-		Anchor->AddWeighProgress(GetWorld()->GetDeltaSeconds() / Seconds);
+		Ship->ServerSetHelmWeighing(true);
+	}
+}
+
+void ATBShipPlayerController::OnWeighAnchorReleased(const FInputActionValue& Value)
+{
+	if (ATBShip* Ship = GetShip())
+	{
+		Ship->ServerSetHelmWeighing(false);
 	}
 }
 

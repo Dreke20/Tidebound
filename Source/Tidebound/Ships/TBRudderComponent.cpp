@@ -2,11 +2,20 @@
 #include "Ships/TBShip.h"
 #include "Ships/TBShipData.h"
 #include "Ships/TBShipMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 
 UTBRudderComponent::UTBRudderComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	SetIsReplicatedByDefault(true);
+}
+
+void UTBRudderComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UTBRudderComponent, TargetRudder);
+	DOREPLIFETIME(UTBRudderComponent, bManned);
 }
 
 void UTBRudderComponent::BeginPlay()
@@ -43,24 +52,29 @@ void UTBRudderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 
 	const ATBShip* Ship = Cast<ATBShip>(GetOwner());
 	const UTBShipData* Data = Ship ? Ship->GetShipData() : nullptr;
-	if (!Data || !Movement.IsValid() || !HasRudderAuthority())
+	if (!Data || !Movement.IsValid())
 	{
 		return;
 	}
 
 	// Nobody at the helm (spec 5): the wheel swings back to centre. DebugRudderInput still applies (test aid).
-	const bool bUnmanned = Ship->GetController() == nullptr;
-	if (bUnmanned)
+	// Clients ease the replicated command the same way; only the server feeds the movement (its setters check).
+	if (HasRudderAuthority())
 	{
-		TargetRudder = 0.f;
+		bManned = Ship->GetController() != nullptr;
+		if (!bManned)
+		{
+			TargetRudder = 0.f;
+		}
 	}
+	const bool bUnmanned = !bManned;
 	const float Commanded = FMath::Clamp(TargetRudder + DebugRudderInput, -1.f, 1.f);
 	Rudder = FMath::FInterpConstantTo(Rudder, Commanded, DeltaTime, bUnmanned ? Data->UnmannedRudderReturnSpeed : Data->RudderSpeed);
 
 	const float SpeedFraction = Data->MaxSpeed > 0.f ? FMath::Clamp(Movement->GetForwardSpeed() / Data->MaxSpeed, 0.f, 1.f) : 0.f;
 
 	YawRateDeg = Rudder * Data->MaxTurnRate * Data->GetTurnBySpeed(SpeedFraction);
-	const float HeelDeg = -Rudder * Data->HeelPerTurn * SpeedFraction;
+	HeelDeg = -Rudder * Data->HeelPerTurn * SpeedFraction;
 
 	Movement->SetYawRate(YawRateDeg);
 	Movement->SetHeelRoll(HeelDeg);

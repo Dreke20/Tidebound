@@ -16,6 +16,8 @@
 #include "World/TBIsland.h"
 #include "AI/TBShipAIController.h"
 #include "Engine/World.h"
+#include "Ships/TBRudderComponent.h"
+#include "Core/TBNetSettings.h"
 #include "Tidebound.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Controller.h"
@@ -98,11 +100,55 @@ ATBShip::ATBShip()
 	ChaseFOVCurrent = BaseFOV;
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
+
+	// Network (Phase 4 spec 3): the movement component sends its own compact state and clients smooth it, so the engine's
+	// movement replication is off.
+	SetReplicatingMovement(false);
+}
+
+bool ATBShip::IsHelmCommandAllowed() const
+{
+	return HasAuthority() && IsAfloat() && GetController() && GetController()->IsPlayerController();
+}
+
+void ATBShip::ServerSetRudder_Implementation(float NewRudder)
+{
+	if (IsHelmCommandAllowed() && Rudder)
+	{
+		Rudder->SetRudder(FMath::Clamp(NewRudder, -1.f, 1.f));
+	}
+}
+
+void ATBShip::ServerStepSail_Implementation(int8 Dir)
+{
+	if (IsHelmCommandAllowed() && Sails)
+	{
+		Sails->StepSail(FMath::Sign(Dir));
+	}
+}
+
+void ATBShip::ServerSetHelmWeighing_Implementation(bool bWeighing)
+{
+	bHelmWeighing = bWeighing && IsHelmCommandAllowed();
+}
+
+void ATBShip::ServerLeaveHelm_Implementation()
+{
+	if (HasAuthority() && Helm && GetController() && GetController()->IsPlayerController())
+	{
+		Helm->LeaveHelm();
+	}
 }
 
 void ATBShip::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority())
+	{
+		const UTBNetSettings* Net = GetDefault<UTBNetSettings>();
+		SetNetUpdateFrequency(Net->ShipNetSendRate);
+		SetNetCullDistanceSquared(FMath::Square(Net->ShipNetCullDistance));
+	}
 	if (Hull)
 	{
 		Hull->OnRespawned.AddUniqueDynamic(this, &ATBShip::HandleHullRespawned);
@@ -316,6 +362,18 @@ void ATBShip::AddCameraShake(float Strength)
 void ATBShip::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// T held at the helm: weigh at HelmWeighScale times the hand-hauling time (slower than the bow or the capstan).
+	if (bHelmWeighing)
+	{
+		if (!IsHelmCommandAllowed() || !Anchor || !Anchor->IsAnchored() || !ShipData)
+		{
+			bHelmWeighing = false;
+		}
+		else
+		{
+			Anchor->AddWeighProgress(DeltaSeconds / FMath::Max(ShipData->WeighTime * ShipData->HelmWeighScale, 0.1f));
+		}
+	}
 	if (bDebugHoldAim)
 	{
 		bAiming = true;

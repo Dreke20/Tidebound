@@ -23,6 +23,7 @@ class TIDEBOUND_API UTBAnchorComponent : public UTBInteractableComponent
 
 public:
 	UTBAnchorComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual bool CanInteract(const ATBCharacter* Character) const override;
 	virtual FText GetPrompt(const ATBCharacter* Character) const override;
@@ -86,8 +87,16 @@ private:
 	const UTBShipData* GetShipData() const;
 	bool HasCapstan() const;
 
+	// Replicated for the HUD, the prompts and the rode (Phase 4 T2); only the server writes them.
+	UPROPERTY(Replicated)
 	bool bAnchored = false;
+
+	UPROPERTY(Replicated)
 	float WeighProgress = 0.f;
+
+	UPROPERTY(Replicated)
 	TWeakObjectPtr<ATBIsland> Island;
+
+	UPROPERTY(Replicated)
 	FVector AnchorLocal = FVector::ZeroVector; // island-local (or world, if the island is gone)
 };

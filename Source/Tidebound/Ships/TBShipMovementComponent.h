@@ -10,6 +10,60 @@ class UWaterBodyComponent;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FTBShipCollisionSignature, const FHitResult&, Hit, float, ImpactSpeed);
 
 /**
+ * A ship's movement as the server last saw it (Phase 4 spec 3), sent to clients about ShipNetSendRate times a second.
+ * Clients place the hull on the sea themselves (the waves match on every machine), so only where it is on the sea,
+ * how fast it goes and how it is weighed down are sent.
+ */
+USTRUCT()
+struct FTBShipNetState
+{
+	GENERATED_BODY()
+
+	/** Server (synced) time this state was taken, seconds. */
+	UPROPERTY()
+	double Time = 0.0;
+
+	/** Hull position, cm (clients use X and Y; they float the hull on their own waves). */
+	UPROPERTY()
+	FVector_NetQuantize Location = FVector::ZeroVector;
+
+	UPROPERTY()
+	float Yaw = 0.f;
+
+	/** m/s, as UTBShipMovementComponent::GetForwardSpeed / GetSidewaysSpeed (the HUD, effects). */
+	UPROPERTY()
+	float ForwardSpeed = 0.f;
+
+	UPROPERTY()
+	float SidewaysSpeed = 0.f;
+
+	/** How far below its floating height the hull sits: flooding plus sinking, cm. */
+	UPROPERTY()
+	float Lowered = 0.f;
+
+	/** List from flooding (smoothed) and the sinking pose, degrees. */
+	UPROPERTY()
+	float ListRoll = 0.f;
+
+	UPROPERTY()
+	float SinkPitch = 0.f;
+
+	UPROPERTY()
+	float SinkRoll = 0.f;
+
+	/** Soft grounding 0..1, as 0..255. */
+	UPROPERTY()
+	uint8 Grounding = 0;
+
+	/** Bumped on every server teleport (respawn, refloat, an island step carrying it): clients snap instead of gliding. */
+	UPROPERTY()
+	uint8 TeleportCount = 0;
+
+	UPROPERTY()
+	bool bControlEnabled = true;
+};
+
+/**
  * Kinematic ship movement. Never simulates physics: each tick it
  *   1. samples the water surface at UTBShipData::SamplePoints (Water plugin waves, or a flat plane),
  *   2. settles the hull (height / pitch / roll interpolate toward the water),
@@ -18,6 +72,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FTBShipCollisionSignature, const FH
  *
  * Speeds are m/s, distances cm. Tuning comes from the owning ATBShip's UTBShipData.
  * Only the authority writes movement state.
+ *
+ * Network (Phase 4 spec 3): the server integrates as above and writes NetState each tick (sent at ShipNetSendRate).
+ * Clients never integrate or sweep: they show the hull ShipNetInterpDelay behind the newest state, interpolating its
+ * position and heading, and work out its height, pitch and roll from their own wave sampling (same waves, synced clock).
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBShipMovementComponent : public UPawnMovementComponent
@@ -29,6 +87,13 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual float GetMaxSpeed() const override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Server: the hull was moved by a jump (respawn, refloat, an island step), so clients snap to it instead of gliding. */
+	void NotifyTeleported();
+
+	/** Client: states held for smoothing (tb.ShowNet). */
+	int32 GetNetBufferNum() const { return NetBuffer.Num(); }
 
 	// ---- Inputs from other ship components (set every tick by their owners) ----
 
@@ -193,6 +258,28 @@ protected:
 
 private:
 	const UTBShipData* GetShipData() const;
+
+	/** Server: the latest movement, sent to clients. */
+	UPROPERTY(ReplicatedUsing = OnRep_NetState)
+	FTBShipNetState NetState;
+
+	UFUNCTION()
+	void OnRep_NetState();
+
+	/** Server: copy this tick's movement into NetState. */
+	void WriteNetState();
+
+	/** Client: place the hull from the state buffer and the local waves. */
+	void TickClient(float DeltaTime, const UTBShipData& Data);
+
+	/** Water heights at the ship data's sample points: mean height and the pitch / roll the hull wants, degrees. */
+	void SampleWaves(const FVector& Location, float Yaw, const UTBShipData& Data, float& OutMeanHeight, float& OutPitch, float& OutRoll);
+
+	/** Client: received states, oldest first. */
+	TArray<FTBShipNetState> NetBuffer;
+	bool bNetSnap = true;
+	uint8 NetTeleportCount = 0;
+	uint8 LastClientTeleportCount = 0;
 	bool HasMovementAuthority() const;
 
 	/** Finds the ocean (or the first water body) in the world and caches it. */

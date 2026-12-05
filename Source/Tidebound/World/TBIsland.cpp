@@ -3,6 +3,7 @@
 #include "World/TBChartSubsystem.h"
 #include "World/TBCurrentManager.h"
 #include "Ships/TBShip.h"
+#include "Ships/TBShipMovementComponent.h"
 #include "Interaction/TBAnchorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -225,6 +226,10 @@ void ATBIsland::Step(const FVector& Offset)
 		if (Anchor && Anchor->IsAnchored() && Anchor->GetAnchorIsland() == this)
 		{
 			It->SetActorLocation(It->GetActorLocation() + Flat, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
+			if (UTBShipMovementComponent* Move = It->GetShipMovement())
+			{
+				Move->NotifyTeleported(); // clients jump with it rather than glide
+			}
 			if (bLogSteps)
 			{
 				UE_LOG(LogTidebound, Log, TEXT("%s: %s, anchored off it, moves with it"), *GetName(), *It->GetName());

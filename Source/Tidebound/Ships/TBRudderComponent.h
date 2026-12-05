@@ -11,6 +11,8 @@ class UTBShipMovementComponent;
  *   YawRate = Rudder x MaxTurnRate x TurnBySpeed(ForwardSpeed / MaxSpeed)
  *   Heel    = -Rudder x HeelPerTurn x (ForwardSpeed / MaxSpeed)   (ship leans out of the turn)
  * Both are fed to UTBShipMovementComponent every tick.
+ * Network: the commanded rudder and whether anyone is at the wheel are replicated; clients ease the rudder and work out
+ * the heel themselves (for the hull pose and the HUD).
  */
 UCLASS(ClassGroup = (Tidebound), meta = (BlueprintSpawnableComponent))
 class TIDEBOUND_API UTBRudderComponent : public UActorComponent
@@ -19,6 +21,7 @@ class TIDEBOUND_API UTBRudderComponent : public UActorComponent
 
 public:
 	UTBRudderComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -37,6 +40,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ship|Rudder")
 	float GetYawRate() const { return YawRateDeg; }
 
+	/** Heel from the turn, degrees, + = roll to starboard. */
+	UFUNCTION(BlueprintPure, Category = "Ship|Rudder")
+	float GetHeelRoll() const { return HeelDeg; }
+
 	/** Test-only rudder added to the commanded rudder (before controls exist). Leave 0 in play. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ship|Debug", meta = (ClampMin = "-1", ClampMax = "1"))
 	float DebugRudderInput = 0.f;
@@ -49,7 +56,14 @@ private:
 
 	TWeakObjectPtr<UTBShipMovementComponent> Movement;
 
+	UPROPERTY(Replicated)
 	float TargetRudder = 0.f;
+
+	/** Someone (a player or the AI) is at the wheel; unmanned, it swings back to centre at its own speed. */
+	UPROPERTY(Replicated)
+	bool bManned = false;
+
 	float Rudder = 0.f;
 	float YawRateDeg = 0.f;
+	float HeelDeg = 0.f;
 };
